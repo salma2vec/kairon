@@ -3,7 +3,6 @@ Integration tests: save/load consistency, delete semantics, hybrid search.
 """
 
 import numpy as np
-import pytest
 import tempfile
 import os
 from kairon.hnsw import HNSWIndex
@@ -105,6 +104,5 @@ def test_delete_semantics():
     # Vector still in index (hard delete not implemented yet)
     # Search should still work but filtered results won't include deleted ID
     query = rng.randn(16).astype(np.float32)
-    results = index.search(query, k=10, ef_search=30)
-    # Should not raise error
+    index.search(query, k=10, ef_search=30)  # Should not raise error
 
