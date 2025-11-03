@@ -31,3 +31,5 @@ All notable changes to Kairon will be documented in this file.
 - Hybrid search uses heuristic metadata scoring (extensible)
 - Single-threaded search (GIL limits parallelism)
 
+
+

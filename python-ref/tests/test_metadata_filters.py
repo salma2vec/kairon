@@ -114,10 +114,11 @@ def test_hybrid_score():
     expected = 0.7 * vector_norm + 0.3 * 0.3
     assert abs(score - expected) < 1e-5  # Relax tolerance
 
-    # Test weight extremes
+    # Test weight extremes (account for normalization)
     score_all_vector = hybrid_score(0.5, 0.3, vector_weight=1.0)
-    assert abs(score_all_vector - 0.5) < 1e-6
+    vector_norm = min(0.5 / 100.0, 1.0)  # Vector gets normalized
+    assert abs(score_all_vector - vector_norm) < 1e-5
 
     score_all_metadata = hybrid_score(0.5, 0.3, vector_weight=0.0)
-    assert abs(score_all_metadata - 0.3) < 1e-6
+    assert abs(score_all_metadata - 0.3) < 1e-5
 

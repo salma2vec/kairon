@@ -1,8 +1,3 @@
-<div align="center">
-<table border="0">
-<tr>
-<td align="left" width="70%">
-
 # 🧭 Kairon
 
 **A practical vector database from first principles. Built for clarity, correctness, and performance**
@@ -10,16 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 
-**Kairon** — derived from *Kairos* (καιρός), the Ancient Greek word for *the right or opportune moment* — embodies precision and timing in computation.  
-It is a production-quality vector database designed from first principles, implementing multiple indexing strategies (HNSW, KD-Tree, IVF) with deterministic testing, reproducibility, and practical features like metadata filtering and hybrid search.
-
-</td>
-<td align="right" width="30%">
-<img src="assets/kairon-logo.png" alt="Kairon logo" width="200">
-</td>
-</tr>
-</table>
-</div>
+**Kairon** — derived from *Kairos* (καιρός), the Ancient Greek word for *the right or opportune moment* — embodies precision and timing in computation. It is a production-quality vector database designed from first principles, implementing multiple indexing strategies (HNSW, KD-Tree, IVF) with deterministic testing, reproducibility, and practical features like metadata filtering and hybrid search.
 
 ## Quick Start
 
