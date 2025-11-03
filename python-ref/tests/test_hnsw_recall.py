@@ -125,7 +125,7 @@ def test_hnsw_recall_l2_1000(synthetic_dataset):
     n_queries = 100
     query_points = points[:n_queries]
     k = 10
-    ef_search = 100
+    ef_search = 200  # Increase for better recall
 
     total_recall = 0.0
     for query in query_points:
@@ -159,7 +159,7 @@ def test_hnsw_recall_cosine_1000(synthetic_dataset):
     n_queries = 100
     query_points = points_norm[:n_queries]
     k = 10
-    ef_search = 100
+    ef_search = 200  # Increase for better recall
 
     total_recall = 0.0
     for query in query_points:

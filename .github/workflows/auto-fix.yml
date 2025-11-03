@@ -1,0 +1,75 @@
+name: Auto-Fix CI Issues
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+  schedule:
+    # Check every hour
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  check-and-fix:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'failure' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    
+    steps:
+    - uses: actions/checkout@v3
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+        fetch-depth: 0
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: "3.11"
+    
+    - name: Install dependencies
+      working-directory: python-ref
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]"
+    
+    - name: Run tests and capture failures
+      id: test
+      working-directory: python-ref
+      continue-on-error: true
+      run: |
+        pytest tests/ -v --tb=short > test_output.txt 2>&1 || echo "tests_failed=true" >> $GITHUB_OUTPUT
+        cat test_output.txt
+    
+    - name: Auto-fix code style
+      working-directory: python-ref
+      run: |
+        # Auto-fix ruff issues
+        ruff check --fix kairon/ tests/ || true
+        # Auto-format with black
+        black kairon/ tests/ || true
+    
+    - name: Check for fixes needed
+      id: fixes
+      working-directory: python-ref
+      run: |
+        git diff --exit-code || echo "has_fixes=true" >> $GITHUB_OUTPUT
+        git status
+    
+    - name: Commit fixes
+      if: steps.fixes.outputs.has_fixes == 'true'
+      working-directory: python-ref
+      run: |
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action"
+        git add -A
+        git commit -m "fix(ci): auto-fix code style issues" || exit 0
+        git push || echo "push_failed"
+    
+    - name: Report status
+      if: always()
+      run: |
+        echo "CI check complete"
+        if [ "${{ steps.test.outputs.tests_failed }}" == "true" ]; then
+          echo "⚠️ Tests are failing - manual intervention may be needed"
+        fi
+

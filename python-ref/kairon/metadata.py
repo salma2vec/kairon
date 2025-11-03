@@ -190,17 +190,18 @@ class FilterEvaluator:
             return candidate_ids - matched
 
         # Field predicates: {"field": {"op": value}}
-        # Try to find a single field predicate
+        # Multiple fields at top level are treated as AND
+        result = candidate_ids
         for field, pred in expr.items():
             if isinstance(pred, dict):
-                return self._evaluate_field_predicate(field, pred, candidate_ids)
-
-        # Fallback: treat as exact match if no operators found
-        # {"field": value} -> {"field": {"eq": value}}
-        for field, value in expr.items():
-            return self._evaluate_field_predicate(field, {"eq": value}, candidate_ids)
-
-        return set()
+                field_result = self._evaluate_field_predicate(field, pred, candidate_ids)
+                result = result & field_result
+            else:
+                # Treat as exact match: {"field": value} -> {"field": {"eq": value}}
+                field_result = self._evaluate_field_predicate(field, {"eq": pred}, candidate_ids)
+                result = result & field_result
+        
+        return result
 
     def _evaluate_field_predicate(
         self, field: str, pred: Dict[str, Any], candidate_ids: Set[int]
