@@ -407,11 +407,15 @@ class HNSWIndex(Index):
         return results[:k]
 
     def save(self, path: str) -> None:
-        """Save index to disk (placeholder - will implement in A4)."""
-        raise NotImplementedError("Save/load will be implemented in milestone A4")
+        """Save index to disk."""
+        from kairon.storage import save_hnsw_index
+
+        save_hnsw_index(self, path)
 
     @classmethod
     def load(cls, path: str) -> "HNSWIndex":
-        """Load index from disk (placeholder - will implement in A4)."""
-        raise NotImplementedError("Save/load will be implemented in milestone A4")
+        """Load index from disk."""
+        from kairon.storage import load_hnsw_index
+
+        return load_hnsw_index(path)
 
