@@ -22,7 +22,7 @@ All indices implement the `Index` base class, providing a consistent API:
 **Algorithm**: Multi-layer graph structure from Malkov & Yashunin 2018.
 
 **Strengths**:
-- High recall with fast search (O(log n) for high-dimensional data)
+- High recall with fast approximate search (O(log n) expected for high-dimensional data)
 - Works well for dimensions 10-1000+
 - Handles incremental updates efficiently
 
@@ -101,13 +101,13 @@ Current implementation uses post-filtering for simplicity.
 
 ### Hybrid Search
 
-Combines vector similarity and metadata scores:
+Combines vector similarity and metadata scores via weighted linear combination:
 
 ```
-hybrid_score = w * vector_distance + (1-w) * metadata_score
+hybrid_score = w * normalized_vector_distance + (1-w) * normalized_metadata_score
 ```
 
-Where `w` is the vector weight (0-1). Higher w emphasizes semantic similarity; lower w emphasizes metadata relevance.
+Where `w` is the vector weight (0-1). Both components are normalized to [0, 1] range. Higher w emphasizes semantic similarity; lower w emphasizes metadata relevance.
 
 ## Persistence Format
 
@@ -129,9 +129,9 @@ Format is forward-compatible: older versions can be loaded (with compatibility c
 
 ### Search Time
 
-- HNSW: O(log n) with high recall (ef_search dependent)
-- KD-Tree: O(log n) exact, degrades with dimension
-- IVF: O(nprobe * avg_list_size), depends on data distribution
+- HNSW: O(log n) expected with high recall (ef_search dependent; actual depends on ef_search)
+- KD-Tree: O(log n) average-case exact, degrades with dimension
+- IVF: O(nprobe * avg_list_size), depends on data distribution and nprobe/nlist ratio
 
 ### Memory
 

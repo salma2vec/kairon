@@ -67,7 +67,7 @@ Example: 1M vectors, d=128, M=16
 ### Construction Parameters
 
 **nlist (Number of Centroids)**
-- **Range**: sqrt(n) to n/10 (default: min(100, n/10))
+- **Range**: sqrt(n) to n/10 (default: 100, adaptive per dataset)
 - **Higher nlist**: Better granularity, more memory, slower training
 - **Lower nlist**: Faster training, coarser quantization
 - **Rule of thumb**: nlist ≈ sqrt(n) for balanced, up to n/10 for high recall

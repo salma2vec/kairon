@@ -3,7 +3,7 @@
 **A practical vector database from first principles. Built for clarity, correctness, and performance**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
 **Kairon** — derived from *Kairos* (καιρός), the Ancient Greek word for *the right or opportune moment* — embodies precision and timing in computation. It is a production-quality vector database designed from first principles, implementing multiple indexing strategies (HNSW, KD-Tree, IVF) with deterministic testing, reproducibility, and practical features like metadata filtering and hybrid search.
 
@@ -34,7 +34,7 @@ print(results)  # List of (id, distance) tuples
 - **Metadata Filtering**: Filter results by metadata predicates
 - **Hybrid Search**: Combine vector similarity with metadata scores
 - **Persistence**: Save and load indices with versioned format
-- **Incremental Updates**: Add and delete vectors from indices
+- **Incremental Updates**: Add vectors to indices (delete via metadata tombstoning planned)
 - **Deterministic**: All operations use seeded RNG for reproducibility
 - **Benchmarks**: Comprehensive benchmark harness with recall/QPS metrics
 

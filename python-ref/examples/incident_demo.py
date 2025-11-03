@@ -9,7 +9,9 @@ Demonstrates:
 """
 
 import numpy as np
+
 from kairon import HNSWIndex
+from kairon.index_base import DistanceMetric
 
 
 def main():
@@ -33,7 +35,7 @@ def main():
         ids=list(range(n_incidents)),
         M=16,
         ef_construct=200,
-        distance="cosine",
+        distance=DistanceMetric.COSINE,
         seed=42,
     )
     
