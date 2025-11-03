@@ -44,18 +44,16 @@ print(results)  # List of (id, distance) tuples
 
 ```
 /kairon/
-  /python-ref/           # Pure Python reference implementation
-    kairon/             # Main package
-    examples/            # Usage examples
-    tests/              # Test suite
-  /bench/               # Benchmark scripts and datasets
-  /docs/                # Design documentation
+  kairon/               # Main package
+  tests/                # Test suite
+  examples/            # Usage examples
+  bench/               # Benchmark scripts and datasets
+  docs/                # Design documentation
 ```
 
 ## Installation
 
 ```bash
-cd python-ref
 pip install -e .
 ```
 
@@ -125,7 +123,6 @@ This produces `bench_results.json` and visualization PNGs in `bench/output/`.
 ## Testing
 
 ```bash
-cd python-ref
 pytest tests/
 ```
 

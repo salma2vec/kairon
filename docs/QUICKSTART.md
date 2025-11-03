@@ -5,7 +5,6 @@ Get started with Kairon in 5 minutes.
 ## Installation
 
 ```bash
-cd python-ref
 pip install -e .
 ```
 
@@ -91,7 +90,7 @@ results = ivf.search(query, k=10, nprobe=10)
 
 - Read [API.md](API.md) for complete API reference
 - Check [TUNING.md](TUNING.md) for performance tuning
-- See [examples/](python-ref/examples/) for more demos
+- See [examples/](../examples/) for more demos
 
 
 

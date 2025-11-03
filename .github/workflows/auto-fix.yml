@@ -28,21 +28,18 @@ jobs:
         python-version: "3.11"
     
     - name: Install dependencies
-      working-directory: python-ref
       run: |
         python -m pip install --upgrade pip
         pip install -e ".[dev]"
     
     - name: Run tests and capture failures
       id: test
-      working-directory: python-ref
       continue-on-error: true
       run: |
         pytest tests/ -v --tb=short > test_output.txt 2>&1 || echo "tests_failed=true" >> $GITHUB_OUTPUT
         cat test_output.txt
     
     - name: Auto-fix code style
-      working-directory: python-ref
       run: |
         # Auto-fix ruff issues
         ruff check --fix kairon/ tests/ || true
@@ -51,14 +48,12 @@ jobs:
     
     - name: Check for fixes needed
       id: fixes
-      working-directory: python-ref
       run: |
         git diff --exit-code || echo "has_fixes=true" >> $GITHUB_OUTPUT
         git status
     
     - name: Commit fixes
       if: steps.fixes.outputs.has_fixes == 'true'
-      working-directory: python-ref
       run: |
         git config --local user.email "action@github.com"
         git config --local user.name "GitHub Action"
