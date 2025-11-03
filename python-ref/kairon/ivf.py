@@ -186,7 +186,7 @@ class IVFIndex(Index):
         centroids: np.ndarray,
         max_iter: int,
         distance: DistanceMetric,
-    ) -> np.nd.ndarray:
+    ) -> np.ndarray:
         """
         Run k-means iterations to refine centroids.
 

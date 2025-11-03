@@ -17,6 +17,12 @@ import numpy as np
 from pathlib import Path
 from typing import Dict, List, Any
 
+import sys
+from pathlib import Path
+
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).parent))
+
 from datasets import generate_gaussian_blobs, generate_uniform_random, generate_sift_like, generate_queries
 
 
