@@ -3,7 +3,6 @@ Test save/load functionality for indices.
 """
 
 import numpy as np
-import pytest
 import tempfile
 import os
 from kairon.hnsw import HNSWIndex

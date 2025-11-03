@@ -2,7 +2,6 @@
 Test metadata store and filtering functionality.
 """
 
-import pytest
 from kairon.metadata import MetadataStore, FilterEvaluator, hybrid_score
 
 
