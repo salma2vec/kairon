@@ -274,9 +274,11 @@ def hybrid_score(
     else:
         metadata_norm = metadata_score
 
-    # Normalize vector distance (simple heuristic: divide by max expected)
-    # In practice, you'd normalize based on dataset statistics
-    vector_norm = vector_dist  # TODO: normalize based on empirical distribution
+    # Normalize vector distance
+    # Simple heuristic: assume distances are in reasonable range [0, 100]
+    # In practice, normalize based on empirical distribution of distances
+    vector_max = 100.0  # Conservative upper bound
+    vector_norm = min(vector_dist / vector_max, 1.0) if vector_max > 0 else vector_dist
 
     combined = vector_weight * vector_norm + (1.0 - vector_weight) * metadata_norm
     return combined

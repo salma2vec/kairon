@@ -484,16 +484,23 @@ class HNSWIndex(Index):
         if hybrid_weight is not None and self.metadata_store:
             from kairon.metadata import hybrid_score
             
-            # For hybrid search, we need metadata scores
-            # Simple heuristic: use a metadata score function
-            # In practice, this would be user-provided
+            # For hybrid search, compute metadata scores
+            # Simple heuristic: use timestamp recency or other metadata fields
+            # In practice, users would provide custom scoring function
             scored_results = []
             for node_id, vector_dist in results:
-                # Get metadata (could compute metadata score here)
                 metadata = self.metadata_store.get(node_id) if self.metadata_store else None
-                metadata_score = 0.0  # Default: neutral
                 
-                # TODO: User-provided metadata scoring function
+                # Default metadata score: neutral (0.0)
+                metadata_score = 0.0
+                
+                # Simple heuristic: if metadata has numeric score field, use it
+                # Normalize to [0, 1] range
+                if metadata and "score" in metadata:
+                    raw_score = float(metadata["score"])
+                    # Normalize assuming scores are in [0, 10] range
+                    metadata_score = min(max(raw_score / 10.0, 0.0), 1.0)
+                
                 combined_score = hybrid_score(vector_dist, metadata_score, hybrid_weight)
                 scored_results.append((node_id, combined_score))
             
