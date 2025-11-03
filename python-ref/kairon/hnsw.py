@@ -71,6 +71,9 @@ class HNSWIndex(Index):
         self.next_id = 0
         self.entry_point: Optional[int] = None  # Top-level entry point
 
+        # Metadata store for filtering and hybrid search
+        self.metadata_store = None  # Lazy initialization
+
         # Estimate max_level from expected data size if not provided
         # For now, we'll use a reasonable default
         self.max_level = max_level if max_level is not None else 10
@@ -356,20 +359,24 @@ class HNSWIndex(Index):
         filters: Optional[Dict[str, Any]] = None,
         ef_search: Optional[int] = None,
         nprobe: Optional[int] = None,
+        hybrid_weight: Optional[float] = None,
     ) -> List[Tuple[int, float]]:
         """
-        Search for k nearest neighbors.
+        Search for k nearest neighbors with optional metadata filtering.
 
         Search algorithm:
         1. Start from entry point at top layer
         2. Greedily descend layers to find good starting point at layer 0
         3. Beam search at layer 0 with ef_search width
-        4. Return top k results
+        4. Apply metadata filters if provided
+        5. Return top k results (with hybrid scoring if enabled)
 
         Args:
             query: Query vector of shape (d,)
             k: Number of neighbors to return
             ef_search: Beam width (default: max(ef_construct, k * 2))
+            filters: Optional metadata filter expression
+            hybrid_weight: If provided (0-1), combine vector + metadata scores
 
         Returns:
             List of (id, distance) tuples, sorted by distance
@@ -397,14 +404,61 @@ class HNSWIndex(Index):
         # Beam search at layer 0
         candidates = self._search_layer(query, [current], ef=ef_search, level=0)
 
-        # Compute distances and return top k
+        # Compute distances
         results = [
             (node_id, self._compute_distance(query, self.vectors[node_id]))
             for node_id in candidates
         ]
-        results.sort(key=lambda x: x[1])  # Sort by distance
 
+        # Apply metadata filtering if provided
+        if filters and self.metadata_store:
+            # Get filtered IDs
+            candidate_ids = {node_id for node_id, _ in results}
+            filtered_ids = self.metadata_store.filter_ids(filters, candidate_ids)
+            
+            # Keep only filtered results
+            results = [(node_id, dist) for node_id, dist in results if node_id in filtered_ids]
+
+        # Apply hybrid scoring if enabled
+        if hybrid_weight is not None and self.metadata_store:
+            from kairon.metadata import hybrid_score
+            
+            # For hybrid search, we need metadata scores
+            # Simple heuristic: use a metadata score function
+            # In practice, this would be user-provided
+            scored_results = []
+            for node_id, vector_dist in results:
+                # Get metadata (could compute metadata score here)
+                metadata = self.metadata_store.get(node_id) if self.metadata_store else None
+                metadata_score = 0.0  # Default: neutral
+                
+                # TODO: User-provided metadata scoring function
+                combined_score = hybrid_score(vector_dist, metadata_score, hybrid_weight)
+                scored_results.append((node_id, combined_score))
+            
+            results = scored_results
+
+        # Sort by distance/score and return top k
+        results.sort(key=lambda x: x[1])
         return results[:k]
+
+    def add_metadata(self, metadata_list: List[Dict[str, Any]], ids: Optional[List[int]] = None) -> None:
+        """
+        Add metadata for vectors in the index.
+
+        Args:
+            metadata_list: List of metadata dicts (one per vector)
+            ids: Optional list of vector IDs (default: use existing order)
+        """
+        from kairon.metadata import MetadataStore
+
+        if self.metadata_store is None:
+            self.metadata_store = MetadataStore()
+
+        if ids is None:
+            ids = list(self.vectors.keys())[: len(metadata_list)]
+
+        self.metadata_store.add_batch(ids, metadata_list)
 
     def save(self, path: str) -> None:
         """Save index to disk."""
