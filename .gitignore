@@ -42,6 +42,7 @@ bench/output/
 *.png
 *.json
 !bench/datasets/
+!assets/*.png
 
 # Models
 models/

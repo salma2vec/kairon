@@ -225,22 +225,26 @@ class FilterEvaluator:
 
             value = metadata[field]
 
-            # Evaluate predicate
-            if "eq" in pred and value == pred["eq"]:
-                result.add(id)
-            elif "ne" in pred and value != pred["ne"]:
-                result.add(id)
-            elif "gt" in pred and isinstance(value, (int, float)) and value > pred["gt"]:
-                result.add(id)
-            elif "gte" in pred and isinstance(value, (int, float)) and value >= pred["gte"]:
-                result.add(id)
-            elif "lt" in pred and isinstance(value, (int, float)) and value < pred["lt"]:
-                result.add(id)
-            elif "lte" in pred and isinstance(value, (int, float)) and value <= pred["lte"]:
-                result.add(id)
-            elif "prefix" in pred and isinstance(value, str) and value.startswith(pred["prefix"]):
-                result.add(id)
-            elif "in" in pred and value in pred["in"]:
+            # Evaluate predicate - check all conditions
+            matches = True
+            if "eq" in pred:
+                matches = matches and (value == pred["eq"])
+            if "ne" in pred:
+                matches = matches and (value != pred["ne"])
+            if "gt" in pred and isinstance(value, (int, float)):
+                matches = matches and (value > pred["gt"])
+            if "gte" in pred and isinstance(value, (int, float)):
+                matches = matches and (value >= pred["gte"])
+            if "lt" in pred and isinstance(value, (int, float)):
+                matches = matches and (value < pred["lt"])
+            if "lte" in pred and isinstance(value, (int, float)):
+                matches = matches and (value <= pred["lte"])
+            if "prefix" in pred and isinstance(value, str):
+                matches = matches and value.startswith(pred["prefix"])
+            if "in" in pred:
+                matches = matches and (value in pred["in"])
+            
+            if matches:
                 result.add(id)
 
         return result

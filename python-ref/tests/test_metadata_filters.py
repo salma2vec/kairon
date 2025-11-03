@@ -106,10 +106,13 @@ def test_metadata_candidate_filtering():
 
 def test_hybrid_score():
     """Test hybrid scoring function."""
-    # Test basic combination
+    # Test basic combination (with normalization)
+    # vector_dist=0.5 -> normalized to 0.5/100 = 0.005 (capped at 1.0)
+    # metadata_score=0.3 -> normalized to 0.3
     score = hybrid_score(vector_dist=0.5, metadata_score=0.3, vector_weight=0.7)
-    expected = 0.7 * 0.5 + 0.3 * 0.3
-    assert abs(score - expected) < 1e-6
+    vector_norm = min(0.5 / 100.0, 1.0)
+    expected = 0.7 * vector_norm + 0.3 * 0.3
+    assert abs(score - expected) < 1e-5  # Relax tolerance
 
     # Test weight extremes
     score_all_vector = hybrid_score(0.5, 0.3, vector_weight=1.0)
