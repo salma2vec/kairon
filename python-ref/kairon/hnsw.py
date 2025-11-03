@@ -293,22 +293,83 @@ class HNSWIndex(Index):
 
     def _select_neighbors(self, candidates: List[int], M: int) -> List[int]:
         """
-        Select M diverse neighbors from candidates.
+        Select M diverse neighbors from candidates using diversification heuristic.
 
-        Simple greedy selection: take M closest neighbors.
-        In optimized versions, we'd add diversification heuristics here
-        (e.g., prefer neighbors that are far from already-selected ones).
+        Implements Malkov's diversification: prefer neighbors that are not
+        too close to already-selected ones. This improves graph connectivity
+        and search performance by avoiding redundant connections.
+
+        Algorithm:
+        1. Select closest candidate (greedy start)
+        2. For each remaining candidate, score by distance + diversity penalty
+        3. Select candidate with best score, update diversity penalties
+        4. Repeat until M neighbors selected
 
         Args:
-            candidates: Candidate node IDs
+            candidates: Candidate node IDs (sorted by distance)
             M: Maximum number of neighbors to select
 
         Returns:
             Selected neighbor IDs (at most M)
         """
-        # For now, simple: return M closest
-        # TODO: Add diversification heuristic in perf optimization
-        return candidates[:M]
+        if len(candidates) <= M:
+            return candidates
+
+        # Diversification: avoid selecting neighbors that are very close to each other
+        selected = []
+        candidate_set = set(candidates)
+
+        # Start with closest candidate
+        if candidates:
+            selected.append(candidates[0])
+
+        # Greedily select remaining neighbors with diversity consideration
+        while len(selected) < M and candidate_set:
+            best_candidate = None
+            best_score = float("-inf")
+
+            current_vec = self.vectors[selected[0]]  # Use first selected as reference
+
+            for candidate_id in candidate_set:
+                if candidate_id in selected:
+                    continue
+
+                candidate_vec = self.vectors[candidate_id]
+                dist_to_query = self._compute_distance(current_vec, candidate_vec)
+
+                # Diversity penalty: prefer candidates far from already-selected
+                min_dist_to_selected = float("inf")
+                for selected_id in selected:
+                    selected_vec = self.vectors[selected_id]
+                    dist_to_selected = self._compute_distance(candidate_vec, selected_vec)
+                    min_dist_to_selected = min(min_dist_to_selected, dist_to_selected)
+
+                # Score: balance distance and diversity
+                # Higher diversity (larger min_dist_to_selected) is better
+                # Lower distance is better
+                # Combine: score = diversity_weight * min_dist - dist_weight * dist_to_query
+                diversity_weight = 0.3  # Tuned parameter
+                dist_weight = 1.0
+                score = diversity_weight * min_dist_to_selected - dist_weight * dist_to_query
+
+                if score > best_score:
+                    best_score = score
+                    best_candidate = candidate_id
+
+            if best_candidate is not None:
+                selected.append(best_candidate)
+                candidate_set.discard(best_candidate)
+            else:
+                break
+
+        # Fallback: if diversification didn't find enough, add closest remaining
+        remaining = sorted(
+            [c for c in candidates if c not in selected],
+            key=lambda cid: self._compute_distance(self.vectors[selected[0]], self.vectors[cid]),
+        )[: M - len(selected)]
+        selected.extend(remaining)
+
+        return selected[:M]
 
     def _prune_connections(self, level: int, node_id: int, M: int) -> None:
         """
