@@ -42,7 +42,7 @@ Repository = "https://github.com/salma2vec/kairon"
 Issues = "https://github.com/salma2vec/kairon/issues"
 
 [tool.setuptools.packages.find]
-where = ["."]
+where = ["src"]
 include = ["kairon*"]
 
 [tool.black]

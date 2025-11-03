@@ -1,20 +1,3 @@
-"""
-Persistent storage for vector indices.
-
-Implements versioned binary format with:
-- Header containing schema version and metadata
-- Vectors stored as numpy arrays (memory-mapped for large indices)
-- Graph structures serialized efficiently
-- Metadata store persisted alongside vectors
-
-Format:
-  [HEADER_SIZE: uint32]
-  [HEADER: JSON with version, type, params]
-  [VECTORS: numpy array serialized]
-  [GRAPH: index-specific serialization]
-  [METADATA: JSON serialization]
-"""
-
 import json
 import struct
 import numpy as np
@@ -26,19 +9,6 @@ STORAGE_VERSION = 1
 
 
 def save_hnsw_index(index: "HNSWIndex", path: str) -> None:
-    """
-    Save HNSW index to disk.
-
-    Format:
-    - Header (JSON): version, type, dimensions, params
-    - Vectors (numpy .npy format)
-    - Graph structure (JSON): nodes, levels, entry_point
-    - Metadata (JSON, optional)
-
-    Args:
-        index: HNSWIndex to save
-        path: File path to save to
-    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -109,15 +79,6 @@ def save_hnsw_index(index: "HNSWIndex", path: str) -> None:
 
 
 def load_hnsw_index(path: str) -> "HNSWIndex":
-    """
-    Load HNSW index from disk.
-
-    Args:
-        path: File path to load from
-
-    Returns:
-        Loaded HNSWIndex instance
-    """
     from kairon.hnsw import HNSWIndex
     from kairon.index_base import DistanceMetric
 
@@ -213,13 +174,6 @@ def load_hnsw_index(path: str) -> "HNSWIndex":
 
 # Generic save/load wrappers
 def save_index(index: "Index", path: str) -> None:
-    """
-    Save any index type to disk (delegates to type-specific save).
-
-    Args:
-        index: Index to save
-        path: File path
-    """
     from kairon.hnsw import HNSWIndex
 
     if isinstance(index, HNSWIndex):
@@ -229,16 +183,6 @@ def save_index(index: "Index", path: str) -> None:
 
 
 def load_index(path: str, index_type: Optional[str] = None) -> "Index":
-    """
-    Load index from disk (auto-detects type from header).
-
-    Args:
-        path: File path
-        index_type: Optional type hint (not needed, auto-detected)
-
-    Returns:
-        Loaded Index instance
-    """
     # Peek at header to determine type
     path = Path(path)
     with open(path, "rb") as f:

@@ -1,9 +1,3 @@
-"""
-Visualization utilities for vector database analysis.
-
-Simple plotting helpers for understanding index structure and performance.
-"""
-
 try:
     import matplotlib.pyplot as plt
     import matplotlib
@@ -20,14 +14,6 @@ def plot_recall_curve(
     ks: List[int],
     save_path: Optional[str] = None,
 ) -> None:
-    """
-    Plot recall@k curve.
-
-    Args:
-        recalls: List of recall values
-        ks: List of k values
-        save_path: Optional path to save figure
-    """
     if not HAS_MATPLOTLIB:
         raise ImportError("matplotlib required for visualization")
 
@@ -51,14 +37,6 @@ def plot_performance_comparison(
     metric: str = "recall@k",
     save_path: Optional[str] = None,
 ) -> None:
-    """
-    Plot performance comparison across different indices or configurations.
-
-    Args:
-        results: Dict mapping index names to metrics
-        metric: Metric to plot (e.g., "recall@k", "qps")
-        save_path: Optional path to save figure
-    """
     if not HAS_MATPLOTLIB:
         raise ImportError("matplotlib required for visualization")
 

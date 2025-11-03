@@ -1,20 +1,4 @@
-"""
-IVF (Inverted File Index) implementation with k-means coarse quantizer.
-
-IVF partitions the dataset using k-means clustering and stores vectors
-in inverted lists keyed by their nearest centroid. During search:
-1. Find top-nprobe nearest centroids to query
-2. Search only vectors in those centroids' inverted lists
-3. Return top-k results
-
-Based on Jégou et al. 2010 (Product Quantization paper) coarse quantizer approach.
-Efficient for large datasets when nprobe << nlist.
-
-Parameters:
-    nlist: Number of centroids (coarse quantization)
-    nprobe: Number of centroids to probe during search
-"""
-
+# IVF with k-means coarse quantizer (Jégou et al. 2010)
 from typing import List, Optional, Dict, Tuple, Any
 import numpy as np
 
@@ -22,19 +6,6 @@ from kairon.index_base import Index, DistanceMetric
 
 
 class IVFIndex(Index):
-    """
-    Inverted File Index with k-means coarse quantizer.
-
-    Construction:
-    1. Run k-means to find nlist centroids
-    2. Assign each vector to nearest centroid
-    3. Store vectors in inverted lists (centroid_id -> list of vectors)
-
-    Search:
-    1. Find top-nprobe nearest centroids to query
-    2. Search vectors in those lists
-    3. Return top-k results
-    """
 
     def __init__(
         self,

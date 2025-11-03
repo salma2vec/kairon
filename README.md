@@ -44,8 +44,9 @@ print(results)  # List of (id, distance) tuples
 
 ```
 /kairon/
-  kairon/               # Main package
-  tests/                # Test suite
+  src/
+    kairon/            # Main package
+  tests/               # Test suite
   examples/            # Usage examples
   bench/               # Benchmark scripts and datasets
   docs/                # Design documentation

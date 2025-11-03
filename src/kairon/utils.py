@@ -1,25 +1,9 @@
-"""
-Utility functions for vector database operations.
-
-Common helpers for validation, statistics, and performance profiling.
-"""
-
 import numpy as np
 from typing import List, Tuple, Optional, Dict, Any
 from kairon.index_base import Index, DistanceMetric
 
 
 def validate_vectors(vectors: np.ndarray, expected_dim: Optional[int] = None) -> None:
-    """
-    Validate vector array shape and properties.
-
-    Args:
-        vectors: Array of vectors
-        expected_dim: Expected dimension (if None, inferred from first vector)
-
-    Raises:
-        ValueError: If validation fails
-    """
     if not isinstance(vectors, np.ndarray):
         raise TypeError(f"Vectors must be numpy array, got {type(vectors)}")
 
@@ -40,17 +24,6 @@ def validate_vectors(vectors: np.ndarray, expected_dim: Optional[int] = None) ->
 
 
 def compute_statistics(vectors: np.ndarray) -> Dict[str, Any]:
-    """
-    Compute statistics about a vector dataset.
-
-    Useful for understanding data distribution and tuning parameters.
-
-    Args:
-        vectors: Array of shape (n, d)
-
-    Returns:
-        Dict with statistics: mean_norm, std_norm, sparsity, etc.
-    """
     n, d = vectors.shape
 
     # Vector norms
@@ -82,18 +55,6 @@ def evaluate_recall(
     ground_truth: List[List[Tuple[int, float]]],
     k: int,
 ) -> Dict[str, float]:
-    """
-    Evaluate recall metrics for an index.
-
-    Args:
-        index: Index to evaluate
-        queries: Query vectors
-        ground_truth: List of true nearest neighbor results per query
-        k: k value for recall@k
-
-    Returns:
-        Dict with recall@1, recall@k, and mean recall
-    """
     recalls_at_1 = []
     recalls_at_k = []
 
@@ -117,16 +78,6 @@ def evaluate_recall(
 
 
 def batch_normalize(vectors: np.ndarray, norm: str = "l2") -> np.ndarray:
-    """
-    Normalize vectors in batch.
-
-    Args:
-        vectors: Array of shape (n, d)
-        norm: Normalization type ("l2" or "cosine")
-
-    Returns:
-        Normalized vectors
-    """
     if norm == "l2":
         norms = np.linalg.norm(vectors, axis=1, keepdims=True)
         norms[norms == 0] = 1.0  # Avoid division by zero
@@ -138,20 +89,6 @@ def batch_normalize(vectors: np.ndarray, norm: str = "l2") -> np.ndarray:
 def estimate_index_size(
     n: int, d: int, index_type: str, **params
 ) -> Dict[str, int]:
-    """
-    Estimate memory size for an index before building.
-
-    Useful for planning and resource allocation.
-
-    Args:
-        n: Number of vectors
-        d: Vector dimension
-        index_type: "hnsw", "kd", or "ivf"
-        **params: Index-specific parameters
-
-    Returns:
-        Dict with size estimates in bytes
-    """
     vector_size = n * d * 4  # float32 = 4 bytes
 
     if index_type == "hnsw":

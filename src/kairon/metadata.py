@@ -1,34 +1,11 @@
-"""
-Metadata store and filtering system for hybrid search.
-
-Implements efficient metadata storage with support for:
-- Exact match, range, and prefix filtering
-- Boolean predicate composition (AND, OR, NOT)
-- Metadata-based scoring for hybrid search
-- Persistable metadata index for fast filtering
-
-Design: Store metadata as contiguous array of dicts keyed by vector ID.
-Filter evaluation uses early termination where possible.
-"""
-
 from typing import Dict, List, Optional, Any, Set, Callable
 import json
 from collections import defaultdict
 
 
 class MetadataStore:
-    """
-    Efficient metadata storage and filtering for vector indices.
-
-    Stores metadata as ID -> dict mapping. Supports:
-    - Exact match: {"field": {"eq": value}}
-    - Range queries: {"field": {"gte": min, "lte": max}}
-    - Prefix match: {"field": {"prefix": "str"}}
-    - Boolean composition: {"and": [...], "or": [...], "not": {...}}
-    """
 
     def __init__(self):
-        """Initialize empty metadata store."""
         # Primary storage: id -> metadata dict
         self.metadata: Dict[int, Dict[str, Any]] = {}
         
@@ -142,15 +119,6 @@ class MetadataStore:
 
 
 class FilterEvaluator:
-    """
-    Evaluates filter expressions against metadata.
-
-    Supports:
-    - Exact: {"field": {"eq": value}}
-    - Range: {"field": {"gt": x, "gte": x, "lt": x, "lte": x}}
-    - Prefix: {"field": {"prefix": "str"}}
-    - Boolean: {"and": [exprs], "or": [exprs], "not": expr}
-    """
 
     def __init__(self, metadata: Dict[int, Dict[str, Any]], inverted_index: Dict[str, Dict[Any, Set[int]]]):
         self.metadata = metadata
@@ -256,21 +224,6 @@ def hybrid_score(
     vector_weight: float = 0.7,
     normalize: bool = True,
 ) -> float:
-    """
-    Combine vector distance and metadata score into hybrid score.
-
-    Args:
-        vector_dist: Vector distance (lower is better)
-        metadata_score: Metadata score (lower is better, 0-1 range if normalized)
-        vector_weight: Weight for vector component (0-1)
-        normalize: Whether to normalize metadata_score to 0-1 range
-
-    Returns:
-        Combined score (lower is better)
-
-    Note: Assumes both metrics are in "lower is better" form.
-    Linear combination: hybrid = w * vector_norm + (1-w) * metadata_norm
-    """
     # Normalize metadata score if needed (assuming it's in 0-1 range or similar)
     if normalize:
         # Simple normalization: ensure in [0, 1]
