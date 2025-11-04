@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
-**Kairon** — derived from *Kairos* (καιρός), the Ancient Greek word for *the right or opportune moment* — embodies precision and timing in computation.
+**Kairon** — derived from *Kairos* (καιρός).
 
 **Kairon** is a production-quality vector database designed from first principles, implementing multiple indexing strategies (HNSW, KD-Tree, IVF) with deterministic testing, reproducibility, and practical features like metadata filtering and hybrid search.
 
@@ -133,7 +133,6 @@ All tests use deterministic seeds for reproducibility.
 
 - [DESIGN.md](docs/DESIGN.md) - Architecture and design decisions
 - [TUNING.md](docs/TUNING.md) - Tuning guide for production workloads
-- [API.md](docs/API.md) - Complete API reference
 
 ## License
 

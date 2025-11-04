@@ -88,7 +88,6 @@ results = ivf.search(query, k=10, nprobe=10)
 
 ## Next Steps
 
-- Read [API.md](API.md) for complete API reference
 - Check [TUNING.md](TUNING.md) for performance tuning
 - See [examples/](../examples/) for more demos
 
