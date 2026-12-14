@@ -12,6 +12,7 @@ class IVFIndex(Index):
         self.nlist, self.nprobe = int(nlist), int(nprobe)
         self.centroids = None
         self.inverted_lists = {}
+        self.list_radii = {}
 
     @classmethod
     def build(cls, points, ids=None, *, kmeans_iter=20, **params):
@@ -62,13 +63,29 @@ class IVFIndex(Index):
             centroids = updated
         self.centroids = centroids
         self._rebuild_structure()
+        self._revision += 1
 
     def _rebuild_structure(self):
         self.inverted_lists = {i: [] for i in range(self.nlist)}
+        self.list_radii = {i: 0. for i in range(self.nlist)}
         if self.centroids is not None:
             for i, vector in self.vectors.items():
                 cluster = int(distance_values(vector, self.centroids, self.distance).argmin())
                 self.inverted_lists[cluster].append(i)
+                self._update_radius(cluster, vector)
+
+    def _update_radius(self, cluster, vector):
+        radius = float(np.linalg.norm(vector - self.centroids[cluster]))
+        scale = max(1., radius, float(np.linalg.norm(vector)), float(np.linalg.norm(self.centroids[cluster])))
+        radius = np.nextafter(radius + 64 * np.finfo(float).eps * scale, np.inf)
+        self.list_radii[cluster] = max(self.list_radii.get(cluster, 0.), float(radius))
+
+    def begin_search(self, query, k=10, *, filters=None, nprobe=None):
+        from .ivf_search import IVFCursor
+        return IVFCursor(self, query, k, filters=filters, nprobe=nprobe)
+
+    def search_budgeted(self, query, k=10, *, filters=None, budget=None, nprobe=None):
+        return self.begin_search(query, k, filters=filters, nprobe=nprobe).advance(budget)
 
     def add(self, points, ids=None):
         points, ids = self._prepare_add(points, ids)
@@ -78,6 +95,7 @@ class IVFIndex(Index):
             self._store(i, vector)
             cluster = int(distance_values(vector, self.centroids, self.distance).argmin())
             self.inverted_lists[cluster].append(i)
+            self._update_radius(cluster, vector)
 
     def search(self, query, k=10, *, nprobe=None, filters=None, hybrid_weight=None, ef_search=None):
         query, k = self._query(query, k)
