@@ -13,3 +13,8 @@ __all__ = [
     "IVFIndex",
 ]
 
+
+from kairon.query import SearchBudget, SearchReport
+from kairon.metadata import FilterPlan, StaleFilterError
+from kairon.graph_search import StaleCursorError
+__all__ += ["SearchBudget", "SearchReport", "FilterPlan", "StaleFilterError", "StaleCursorError"]

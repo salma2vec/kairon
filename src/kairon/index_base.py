@@ -137,6 +137,10 @@ class Index(ABC):
         from .query import search_exact
         return search_exact(self, query, k, filters=filters, budget=budget)
 
+    def search_report(self, query, k=10, **options):
+        from .dispatch import search
+        return search(self, query, k, **options)
+
     def compile_filter(self, expression):
         from .metadata import compile_filter
         return compile_filter(self, expression)
