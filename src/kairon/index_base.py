@@ -111,6 +111,9 @@ class Index(ABC):
 
     def add_metadata(self, metadata, ids=None):
         ids = list(self.vectors) if ids is None else list(ids)
+        if any(isinstance(i, bool) or not isinstance(i, Integral) for i in ids):
+            raise ValueError("metadata IDs must be integers")
+        ids = [int(i) for i in ids]
         metadata = list(metadata)
         if len(ids) != len(metadata) or any(i not in self.vectors for i in ids):
             raise ValueError("metadata needs one entry per existing requested ID")
