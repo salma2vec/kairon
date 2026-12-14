@@ -48,6 +48,11 @@ class Index(ABC):
         self.vectors = {}
         self.metadata_store = MetadataStore()
         self._next_id = 0
+        self._revision = 0
+
+    @property
+    def revision(self):
+        return self._revision
 
     @property
     def ntotal(self):
@@ -68,6 +73,7 @@ class Index(ABC):
     def _store(self, vector_id, vector):
         self.vectors[vector_id] = vector.copy()
         self._next_id = max(self._next_id, vector_id + 1)
+        self._revision += 1
 
     def _query(self, query, k):
         query = np.asarray(query, dtype=np.float64)
@@ -109,6 +115,8 @@ class Index(ABC):
         if len(ids) != len(metadata) or any(i not in self.vectors for i in ids):
             raise ValueError("metadata needs one entry per existing requested ID")
         self.metadata_store.add_batch(ids, metadata)
+        if ids:
+            self._revision += 1
 
     def delete(self, ids):
         ids = [int(ids)] if isinstance(ids, Integral) and not isinstance(ids, bool) else list(ids)
@@ -122,7 +130,12 @@ class Index(ABC):
                 removed += 1
         if removed:
             self._rebuild_structure()
+            self._revision += 1
         return removed
+
+    def search_exact(self, query, k=10, *, filters=None, budget=None):
+        from .query import search_exact
+        return search_exact(self, query, k, filters=filters, budget=budget)
 
     def batch_search(self, queries, k=10, **params):
         return [self.search(query, k=k, **params) for query in matrix(queries, self.d)]
