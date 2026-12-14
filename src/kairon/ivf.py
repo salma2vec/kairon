@@ -1,331 +1,109 @@
-# IVF with k-means coarse quantizer (Jégou et al. 2010)
-from typing import List, Optional, Dict, Tuple, Any
+"""IVF with seeded k-means++ and explicit coarse-list probing."""
+from numbers import Integral
 import numpy as np
-
-from kairon.index_base import Index, DistanceMetric
+from .index_base import Index, DistanceMetric, matrix, distance_values
 
 
 class IVFIndex(Index):
-
-    def __init__(
-        self,
-        d: int,
-        nlist: int = 100,
-        nprobe: int = 10,
-        distance: DistanceMetric = DistanceMetric.L2,
-        seed: int = 42,
-    ):
-        """
-        Initialize empty IVF index.
-
-        Args:
-            d: Vector dimension
-            nlist: Number of centroids
-            nprobe: Number of centroids to probe during search
-            distance: Distance metric
-            seed: Random seed
-        """
+    def __init__(self, d, nlist=100, nprobe=10, distance=DistanceMetric.L2, seed=42):
         super().__init__(d, distance, seed)
-        self.nlist = nlist
-        self.nprobe = nprobe
-        
-        # Coarse quantizer: centroids
-        self.centroids: Optional[np.ndarray] = None  # Shape (nlist, d)
-        
-        # Inverted lists: centroid_id -> list of (vector_id, vector)
-        self.inverted_lists: Dict[int, List[Tuple[int, np.ndarray]]] = {}
-        
-        # Vectors: id -> vector (for reference)
-        self.vectors: Dict[int, np.ndarray] = {}
+        if any(isinstance(v, bool) or not isinstance(v, Integral) or v < 1 for v in (nlist, nprobe)):
+            raise ValueError("nlist and nprobe must be positive integers")
+        self.nlist, self.nprobe = int(nlist), int(nprobe)
+        self.centroids = None
+        self.inverted_lists = {}
 
     @classmethod
-    def build(
-        cls,
-        points: np.ndarray,
-        ids: Optional[List[int]] = None,
-        *,
-        nlist: int = 100,
-        nprobe: int = 10,
-        kmeans_iter: int = 20,
-        distance: DistanceMetric = DistanceMetric.L2,
-        seed: int = 42,
-        **params,
-    ) -> "IVFIndex":
-        """
-        Build IVF index from points.
-
-        Construction algorithm:
-        1. Run k-means++ initialization
-        2. Run k-means iterations to refine centroids
-        3. Assign vectors to nearest centroids
-        4. Build inverted lists
-
-        Args:
-            points: Array of shape (n, d)
-            ids: Optional list of IDs (default: range(n))
-            nlist: Number of centroids
-            nprobe: Number of centroids to probe
-            kmeans_iter: Number of k-means iterations
-            distance: Distance metric
-            seed: Random seed
-
-        Returns:
-            Built IVF index
-        """
-        n, d = points.shape
-        if ids is None:
-            ids = list(range(n))
-
-        index = cls(d, nlist, nprobe, distance, seed)
-
-        # Run k-means to find centroids
-        centroids = cls._kmeans_plusplus(points, nlist, index._rng, distance)
-        centroids = cls._kmeans_iterations(points, centroids, kmeans_iter, distance)
-
-        index.centroids = centroids
-
-        # Assign vectors to centroids and build inverted lists
-        for i, point in enumerate(points):
-            vector_id = ids[i]
-            index.vectors[vector_id] = point.copy()
-
-            # Find nearest centroid
-            centroid_id = cls._find_nearest_centroid(point, centroids, distance)
-            
-            if centroid_id not in index.inverted_lists:
-                index.inverted_lists[centroid_id] = []
-            index.inverted_lists[centroid_id].append((vector_id, point))
-
-        index.ntotal = n
+    def build(cls, points, ids=None, *, kmeans_iter=20, **params):
+        points = matrix(points)
+        index = cls(points.shape[1], **params)
+        points, ids = index._prepare_add(points, ids)
+        if len(points):
+            index.train(points, kmeans_iter)
+            index.add(points, ids)
         return index
 
-    @staticmethod
-    def _kmeans_plusplus(
-        points: np.ndarray, k: int, rng: np.random.RandomState, distance: DistanceMetric
-    ) -> np.ndarray:
-        """
-        K-means++ initialization (better than random).
-
-        Algorithm:
-        1. Choose first centroid uniformly at random
-        2. For each subsequent centroid, choose with probability
-           proportional to squared distance to nearest existing centroid
-
-        Args:
-            points: Data points
-            k: Number of centroids
-            rng: Random number generator
-            distance: Distance metric
-
-        Returns:
-            Array of centroids shape (k, d)
-        """
-        n, d = points.shape
-        centroids = np.zeros((k, d), dtype=points.dtype)
-        
-        # Choose first centroid randomly
-        first_idx = rng.randint(0, n)
-        centroids[0] = points[first_idx]
-
-        # Choose remaining centroids using k-means++ distribution
-        for i in range(1, k):
-            # Compute distances from all points to nearest centroid
-            distances = np.zeros(n)
-            for j in range(n):
-                min_dist = float("inf")
-                for c in range(i):
-                    if distance == DistanceMetric.L2:
-                        dist = np.sum((points[j] - centroids[c]) ** 2)
-                    else:  # Cosine
-                        dist = 1.0 - np.dot(points[j], centroids[c]) / (
-                            np.linalg.norm(points[j]) * np.linalg.norm(centroids[c])
-                        )
-                    min_dist = min(min_dist, dist)
-                distances[j] = min_dist
-
-            # Sample proportional to squared distance
-            probs = distances ** 2
-            probs /= probs.sum()
-            next_idx = rng.choice(n, p=probs)
-            centroids[i] = points[next_idx]
-
-        return centroids
-
-    @staticmethod
-    def _kmeans_iterations(
-        points: np.ndarray,
-        centroids: np.ndarray,
-        max_iter: int,
-        distance: DistanceMetric,
-    ) -> np.ndarray:
-        """
-        Run k-means iterations to refine centroids.
-
-        Args:
-            points: Data points
-            centroids: Initial centroids
-            max_iter: Maximum iterations
-            distance: Distance metric
-
-        Returns:
-            Refined centroids
-        """
-        k, d = centroids.shape
-        n = len(points)
-
-        for iteration in range(max_iter):
-            # Assign points to nearest centroids
-            assignments = np.zeros(n, dtype=int)
-            for i, point in enumerate(points):
-                min_dist = float("inf")
-                best_centroid = 0
-                for c in range(k):
-                    if distance == DistanceMetric.L2:
-                        dist = np.sum((point - centroids[c]) ** 2)
-                    else:  # Cosine
-                        dist = 1.0 - np.dot(point, centroids[c]) / (
-                            np.linalg.norm(point) * np.linalg.norm(centroids[c])
-                        )
-                    if dist < min_dist:
-                        min_dist = dist
-                        best_centroid = c
-                assignments[i] = best_centroid
-
-            # Update centroids
-            new_centroids = np.zeros_like(centroids)
-            counts = np.zeros(k)
-            
-            for i, point in enumerate(points):
-                c = assignments[i]
-                new_centroids[c] += point
-                counts[c] += 1
-
-            # Normalize (avoid division by zero)
-            for c in range(k):
-                if counts[c] > 0:
-                    new_centroids[c] /= counts[c]
-                else:
-                    new_centroids[c] = centroids[c]  # Keep old if empty
-
-            # Check convergence
-            if np.allclose(centroids, new_centroids, atol=1e-6):
+    def train(self, points, kmeans_iter=20):
+        points = matrix(points, self.d)
+        if not len(points) or self.vectors:
+            raise ValueError("train needs a nonempty sample and an empty index")
+        if not isinstance(kmeans_iter, Integral) or isinstance(kmeans_iter, bool) or kmeans_iter < 1:
+            raise ValueError("kmeans_iter must be positive")
+        values = points.copy()
+        if self.distance == DistanceMetric.COSINE:
+            norms = np.linalg.norm(values, axis=1, keepdims=True)
+            values = np.divide(values, norms, out=np.zeros_like(values), where=norms > 0)
+        self.nlist = min(self.nlist, len(values))
+        chosen = [int(self._rng.integers(len(values)))]
+        minimum = distance_values(values[chosen[0]], values, self.distance)
+        for _ in range(1, self.nlist):
+            weights = minimum.copy()
+            weights[chosen] = 0
+            if weights.sum() <= 0:
+                next_index = next(i for i in range(len(values)) if i not in chosen)
+            else:
+                next_index = int(self._rng.choice(len(values), p=weights / weights.sum()))
+            chosen.append(next_index)
+            minimum = np.minimum(minimum, distance_values(values[next_index], values, self.distance))
+        centroids = values[chosen].copy()
+        for _ in range(int(kmeans_iter)):
+            distances = np.stack([distance_values(c, values, self.distance) for c in centroids], axis=1)
+            assignments = distances.argmin(axis=1)
+            updated = centroids.copy()
+            for cluster in range(self.nlist):
+                if np.any(assignments == cluster):
+                    updated[cluster] = values[assignments == cluster].mean(axis=0)
+            if self.distance == DistanceMetric.COSINE:
+                norms = np.linalg.norm(updated, axis=1, keepdims=True)
+                updated = np.divide(updated, norms, out=np.zeros_like(updated), where=norms > 0)
+            if np.allclose(updated, centroids, rtol=0, atol=1e-8):
+                centroids = updated
                 break
+            centroids = updated
+        self.centroids = centroids
+        self._rebuild_structure()
 
-            centroids = new_centroids
+    def _rebuild_structure(self):
+        self.inverted_lists = {i: [] for i in range(self.nlist)}
+        if self.centroids is not None:
+            for i, vector in self.vectors.items():
+                cluster = int(distance_values(vector, self.centroids, self.distance).argmin())
+                self.inverted_lists[cluster].append(i)
 
-        return centroids
+    def add(self, points, ids=None):
+        points, ids = self._prepare_add(points, ids)
+        if len(points) and self.centroids is None:
+            self.train(points)
+        for i, vector in zip(ids, points):
+            self._store(i, vector)
+            cluster = int(distance_values(vector, self.centroids, self.distance).argmin())
+            self.inverted_lists[cluster].append(i)
 
-    @staticmethod
-    def _find_nearest_centroid(
-        point: np.ndarray, centroids: np.ndarray, distance: DistanceMetric
-    ) -> int:
-        """Find nearest centroid to a point."""
-        min_dist = float("inf")
-        best_id = 0
-
-        for i, centroid in enumerate(centroids):
-            if distance == DistanceMetric.L2:
-                dist = np.sum((point - centroid) ** 2)
-            else:  # Cosine
-                dist = 1.0 - np.dot(point, centroid) / (
-                    np.linalg.norm(point) * np.linalg.norm(centroid)
-                )
-            if dist < min_dist:
-                min_dist = dist
-                best_id = i
-
-        return best_id
-
-    def search(
-        self,
-        query: np.ndarray,
-        k: int,
-        *,
-        filters: Optional[Dict[str, Any]] = None,
-        ef_search: Optional[int] = None,
-        nprobe: Optional[int] = None,
-    ) -> List[Tuple[int, float]]:
-        """
-        Search for k nearest neighbors.
-
-        Algorithm:
-        1. Find top-nprobe nearest centroids to query
-        2. Search vectors in those centroids' inverted lists
-        3. Return top-k results
-
-        Args:
-            query: Query vector of shape (d,)
-            k: Number of neighbors to return
-            nprobe: Override nprobe parameter (optional)
-
-        Returns:
-            List of (id, distance) tuples, sorted by distance
-        """
-        if self.centroids is None:
+    def search(self, query, k=10, *, nprobe=None, filters=None, hybrid_weight=None, ef_search=None):
+        query, k = self._query(query, k)
+        probes = self.nprobe if nprobe is None else nprobe
+        if isinstance(probes, bool) or not isinstance(probes, Integral) or probes <= 0:
+            raise ValueError("nprobe must be a positive integer")
+        special = self._special_search(query, k, filters, hybrid_weight)
+        if special is not None:
+            return special
+        if k == 0 or self.centroids is None:
             return []
+        order = np.argsort(distance_values(query, self.centroids, self.distance), kind="stable")
+        candidates = [i for cluster in order[:min(int(probes), self.nlist)]
+                      for i in self.inverted_lists[int(cluster)]]
+        return self._rank(query, candidates, k)
 
-        if query.shape[0] != self.d:
-            raise ValueError(f"Query dimension {query.shape[0]} != {self.d}")
+    def _parameters(self):
+        return {**super()._parameters(), "nlist": self.nlist, "nprobe": self.nprobe}
 
-        nprobe_use = nprobe if nprobe is not None else self.nprobe
+    def _dump_structure(self):
+        return {"centroids": None if self.centroids is None else self.centroids.tolist(),
+                "rng": self._rng.bit_generator.state}
 
-        # Find top-nprobe nearest centroids
-        centroid_dists = []
-        for i, centroid in enumerate(self.centroids):
-            dist = self._compute_distance(query, centroid)
-            centroid_dists.append((i, dist))
-
-        centroid_dists.sort(key=lambda x: x[1])
-        probe_centroids = [cid for cid, _ in centroid_dists[:nprobe_use]]
-
-        # Search vectors in probed lists
-        candidates = []
-        for centroid_id in probe_centroids:
-            if centroid_id in self.inverted_lists:
-                for vector_id, vector in self.inverted_lists[centroid_id]:
-                    dist = self._compute_distance(query, vector)
-                    candidates.append((vector_id, dist))
-
-        # Sort and return top-k
-        candidates.sort(key=lambda x: x[1])
-        return candidates[:k]
-
-    def add(self, points: np.ndarray, ids: Optional[List[int]] = None) -> None:
-        """
-        Add points incrementally.
-
-        Note: Incremental addition doesn't update centroids.
-        For production, periodically rebuild or use online k-means.
-
-        Args:
-            points: Array of shape (n, d)
-            ids: Optional list of IDs
-        """
-        if self.centroids is None:
-            raise ValueError("Cannot add points: centroids not initialized (build index first)")
-
-        if ids is None:
-            start_id = max(self.vectors.keys()) + 1 if self.vectors else 0
-            ids = list(range(start_id, start_id + len(points)))
-
-        for i, point in enumerate(points):
-            vector_id = ids[i]
-            self.vectors[vector_id] = point.copy()
-
-            # Assign to nearest centroid
-            centroid_id = self._find_nearest_centroid(point, self.centroids, self.distance)
-            
-            if centroid_id not in self.inverted_lists:
-                self.inverted_lists[centroid_id] = []
-            self.inverted_lists[centroid_id].append((vector_id, point))
-
-        self.ntotal = len(self.vectors)
-
-    def save(self, path: str) -> None:
-        """Save index to disk (placeholder)."""
-        raise NotImplementedError("IVF save/load not yet implemented")
-
-    @classmethod
-    def load(cls, path: str) -> "IVFIndex":
-        """Load index from disk (placeholder)."""
-        raise NotImplementedError("IVF save/load not yet implemented")
+    def _restore_structure(self, state):
+        self.centroids = None if state["centroids"] is None else matrix(state["centroids"], self.d)
+        if (self.centroids is None and self.vectors) or (self.centroids is not None and len(self.centroids) != self.nlist):
+            raise ValueError("invalid IVF centroids")
+        self._rng.bit_generator.state = state["rng"]
+        self._rebuild_structure()

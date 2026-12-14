@@ -3,8 +3,8 @@ Dataset generation for benchmarking.
 
 Provides deterministic synthetic datasets for evaluating index performance:
 - Gaussian blobs (clustered data)
-- Uniform random (worst case for many algorithms)
-- Synthetic SIFT-like vectors (normalized, integer quantized)
+- Uniform random vectors
+- Synthetic sparse normalized vectors (not real SIFT descriptors)
 """
 
 import numpy as np
@@ -54,7 +54,7 @@ def generate_uniform_random(
     """
     Generate uniformly random vectors.
 
-    Worst-case dataset for many indexing algorithms (no structure to exploit).
+    Independent coordinates sampled uniformly on [-1, 1].
 
     Args:
         n: Number of points
@@ -65,7 +65,7 @@ def generate_uniform_random(
         Array of shape (n, d)
     """
     rng = np.random.RandomState(seed)
-    return rng.randn(n, d).astype(np.float32)
+    return rng.uniform(-1, 1, size=(n, d)).astype(np.float32)
 
 
 def generate_sift_like(
@@ -89,7 +89,7 @@ def generate_sift_like(
     # Generate sparse-like vectors (many small values)
     points = rng.randn(n, d).astype(np.float32)
     # Make sparse-like by zeroing some components
-    mask = rng.random((n, d)) > 0.3  # 70% zeros
+    mask = rng.random((n, d)) > 0.3  # approximately 30% zeros
     points[~mask] = 0.0
     
     # Normalize to unit L2 norm (like SIFT)
@@ -106,7 +106,7 @@ def generate_queries(
     """
     Generate query vectors from dataset distribution.
 
-    Samples queries uniformly from dataset (or generates similar distribution).
+    Perturb sampled rows with independent noise, rather than use self queries.
 
     Args:
         dataset: Training dataset
@@ -122,7 +122,8 @@ def generate_queries(
     n = len(dataset)
     if n >= n_queries:
         indices = rng.choice(n, size=n_queries, replace=False)
-        return dataset[indices].copy()
+        scale = np.maximum(np.std(dataset, axis=0), 1e-3) * 0.05
+        return (dataset[indices] + rng.normal(size=(n_queries, dataset.shape[1])) * scale).astype(dataset.dtype)
     else:
         # Generate similar distribution if dataset too small
         return rng.randn(n_queries, dataset.shape[1]).astype(dataset.dtype)

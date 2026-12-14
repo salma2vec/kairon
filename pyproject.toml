@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kairon"
-version = "0.1.0"
-description = "A practical vector database from first principles"
+version = "0.2.0"
+description = "In-process HNSW, KD-tree and IVF vector search reference toolkit"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}

@@ -1,95 +1,29 @@
-# Kairon Quick Start Guide
+# Quick start
 
-Get started with Kairon in 5 minutes.
-
-## Installation
-
-```bash
-pip install -e .
-```
-
-## Basic Usage
-
-### 1. Simple Vector Search
+Install with `python -m pip install -e . pytest`, then run `python -m pytest -q` and `python examples/basic_demo.py`.
 
 ```python
-from kairon import HNSWIndex
 import numpy as np
-
-# Generate some vectors
-np.random.seed(42)
-points = np.random.randn(1000, 128).astype(np.float32)
-
-# Build index
-index = HNSWIndex.build(points, M=16, ef_construct=200)
-
-# Search
-query = np.random.randn(128).astype(np.float32)
-results = index.search(query, k=10, ef_search=100)
-
-print(f"Found {len(results)} neighbors:")
-for i, (id, dist) in enumerate(results, 1):
-    print(f"  {i}. ID={id}, distance={dist:.4f}")
-```
-
-### 2. With Metadata Filtering
-
-```python
-# Add metadata
-metadata = [
-    {"category": "tech", "priority": i % 3}
-    for i in range(1000)
-]
-index.add_metadata(metadata)
-
-# Enable fast filtering
-index.metadata_store.enable_indexing("category")
-
-# Search with filter
-filters = {"category": {"eq": "tech"}}
-results = index.search(query, k=10, filters=filters)
-```
-
-### 3. Hybrid Search
-
-```python
-# Combine vector similarity + metadata
-results = index.search(
-    query, 
-    k=10, 
-    hybrid_weight=0.7  # 70% vector, 30% metadata
-)
-```
-
-### 4. Save and Load
-
-```python
-# Save
-index.save("my_index.idx")
-
-# Load
-loaded = HNSWIndex.load("my_index.idx")
-results = loaded.search(query, k=10)
-```
-
-### 5. Using Different Index Types
-
-```python
 from kairon import KDIndex, IVFIndex
 
-# KD-Tree (for low dimensions)
-kd = KDIndex.build(points, leaf_size=10)
-results = kd.search(query, k=10)
+points = np.array([[0., 0.], [1., 0.], [3., 2.]])
+ids = [41, 800, -5]
+exact = KDIndex.build(points, ids=ids, leaf_size=1)
+approx = IVFIndex.build(points, ids=ids, nlist=2, nprobe=1, seed=42)
 
-# IVF (for large datasets)
-ivf = IVFIndex.build(points, nlist=100, nprobe=10)
-results = ivf.search(query, k=10, nprobe=10)
+print(exact.search([1., 0.], k=2))
+print(approx.search([1., 0.], k=2, nprobe=2))  # full probing is exact
+
+exact.add_metadata([{"group": "a"}, {"group": "b"}, {"group": "a"}])
+print(exact.search([1., 0.], filters={"group": {"eq": "a"}}))
+
+exact.delete(800)
+exact.save("exact.json")
+loaded = KDIndex.load("exact.json")
+assert 800 not in loaded.vectors
 ```
 
-## Next Steps
-
-- Check [TUNING.md](TUNING.md) for performance tuning
-- See [examples/](../examples/) for more demos
+All indices return external IDs and distances. L2 distances are squared. Pass `distance="cosine"` for cosine distance. Filtered queries use exact ranking over the eligible set. See the README for hybrid-cost semantics and persistence limitations.
 
 
 

@@ -1,145 +1,77 @@
-# 🧭 Kairon
+# Kairon
 
-**A practical vector database from first principles. Built for clarity, correctness, and performance**
+A small, in-process vector search toolkit implemented in Python and NumPy.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+Kairon implements three different search structures: a layered HNSW graph, a balanced KD-tree and an IVF index with seeded k-means++ training. It is a readable reference implementation for experimenting with search quality and indexing tradeoffs. It is not a network database or an out-of-core engine.
 
-**Kairon** — derived from *Kairos* (καιρός).
+## Install and verify
 
-**Kairon** is a production-quality vector database designed from first principles, implementing multiple indexing strategies (HNSW, KD-Tree, IVF) with deterministic testing, reproducibility, and practical features like metadata filtering and hybrid search.
+```bash
+python -m pip install -e . pytest
+python -m pytest -q
+python examples/basic_demo.py
+python bench/run_bench.py --n 200 --dim 6 --n-queries 12
+```
 
-## Quick Start
+Python 3.10 or newer is required. NumPy is the only runtime dependency.
+
+## Example
 
 ```python
-from kairon import HNSWIndex
 import numpy as np
+from kairon import HNSWIndex
 
-# Generate some vectors
-points = np.random.randn(1000, 128).astype(np.float32)
+rng = np.random.default_rng(42)
+vectors = rng.normal(size=(100, 16))
+ids = list(range(1000, 1100))
+index = HNSWIndex.build(vectors, ids=ids, M=12, ef_construct=100, seed=42)
+index.add_metadata([{"group": "a" if i % 2 else "b"} for i in ids])
 
-# Build index
-index = HNSWIndex.build(points, M=16, ef_construct=200)
+print(index.search(vectors[0], k=5, ef_search=80))
+print(index.search(vectors[0], k=5, filters={"group": {"eq": "a"}}))
 
-# Save index
-index.save('models/hnsw.idx')
-
-# Search
-query = np.random.randn(128).astype(np.float32)
-results = index.search(query, k=10, ef_search=100)
-print(results)  # List of (id, distance) tuples
+index.delete([1000])
+index.add([[0.] * 16], ids=[5000])
+index.save("index.json")
+restored = HNSWIndex.load("index.json")
+assert restored.ntotal == 100
 ```
 
-## Features
+Search returns `(external_id, distance)` pairs ordered by distance, then ID. L2 means **squared Euclidean distance**. Cosine means `1 - cosine_similarity`; a zero vector has cosine distance one. Pass `distance="cosine"` when building an index.
 
-- **Multiple Index Types**: HNSW, KD-Tree, and IVF (Inverted File Index)
-- **Metadata Filtering**: Filter results by metadata predicates
-- **Hybrid Search**: Combine vector similarity with metadata scores
-- **Persistence**: Save and load indices with versioned format
-- **Incremental Updates**: Add vectors to indices (delete via metadata tombstoning planned)
-- **Deterministic**: All operations use seeded RNG for reproducibility
-- **Benchmarks**: Comprehensive benchmark harness with recall/QPS metrics
+## Implemented behavior
 
-## Repository Structure
+| Structure | Search mechanism | Updates |
+| --- | --- | --- |
+| HNSW | Seeded random levels, greedy descent, bounded best-first search on layer zero | Incremental insertion; physical deletion rebuilds the graph |
+| KD-tree | Bounding-box branch-and-bound with median splits | Additions and deletions rebuild the balanced tree |
+| IVF | K-means++ coarse centroids, inverted lists, explicit `nprobe` | Insert into fitted lists; deletion removes IDs from lists |
 
-```
-/kairon/
-  src/
-    kairon/            # Main package
-  tests/               # Test suite
-  examples/            # Usage examples
-  bench/               # Benchmark scripts and datasets
-  docs/                # Design documentation
-```
+KD-tree search is exact. Its cosine mode searches normalized coordinates, with an explicit exact scan when zero vectors are present. IVF with `nprobe >= nlist` is exact. HNSW and partial-probe IVF trade recall for search work; measure them against an exact baseline on your data.
 
-## Installation
+All structures support arbitrary integer IDs, incremental additions, physical deletion, metadata filters, batch search and versioned JSON save/load. IDs must be unique; delete an ID before replacing its vector. Automatically assigned IDs increase beyond the largest previously assigned nonnegative ID, including after deletion and reload.
 
-```bash
-pip install -e .
+## Filters and metadata costs
+
+Filters support `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `prefix` and `in`, combined with `and`, `or` and `not`. Unknown operators raise an error. Indexed equality fields are updated when metadata changes.
+
+**Filtered and hybrid queries use an explicit exact fallback across eligible vectors.** This preserves sparse-filter completeness but can be slower than an ordinary ANN query.
+
+`hybrid_weight=w` ranks by:
+
+```text
+w * min(distance / 100, 1) + (1 - w) * clip(metadata["score"], 0, 1)
 ```
 
-## Index Types
+The metadata field `score` is a **cost**, so lower values rank first. Its default is zero. This is a simple user-supplied scalar combination, not BM25 or a learned ranker.
 
-### HNSW (Hierarchical Navigable Small World)
+## Persistence and scope
 
-Fast approximate nearest neighbor search using multi-layer graphs. Recommended for high-dimensional data.
+Checkpoints store vectors, external IDs, metadata and index parameters. HNSW also stores its graph and random-generator state; IVF stores fitted centroids. Saving uses a temporary file and atomic replacement. Loading uses a fixed type whitelist and JSON, without pickle or executable deserialization.
 
-```python
-index = HNSWIndex.build(points, M=16, ef_construct=200)
-results = index.search(query, k=10, ef_search=100)
-```
+The new JSON format is versioned; earlier incomplete formats are not migrated automatically. Writes and reads should be coordinated by the caller. Concurrent mutation, replication, sharding, compression, product quantization and a Rust backend are not implemented. All vectors and index structures reside in memory; JSON checkpoints prioritize inspectability over compactness.
 
-### KD-Tree
+The test suite includes the original HNSW recall checks plus independent-query oracle comparisons, KD-tree exactness, full-probe IVF exactness, sparse filters, external IDs, deletion, invalid input and persistence regressions. Benchmark outputs describe the current machine and synthetic sample; they are not production performance guarantees.
 
-Balanced binary tree with dimension-based splits. Good for low-dimensional data (< 10 dimensions).
-
-```python
-from kairon import KDIndex
-
-index = KDIndex.build(points, leaf_size=10)
-results = index.search(query, k=10)
-```
-
-### IVF (Inverted File Index)
-
-Coarse quantization with inverted lists. Efficient for very large datasets.
-
-```python
-from kairon import IVFIndex
-
-index = IVFIndex.build(points, nlist=100, nprobe=10)
-results = index.search(query, k=10, nprobe=10)
-```
-
-## Metadata and Hybrid Search
-
-```python
-# Add metadata to vectors
-metadata = [
-    {"severity": "P1", "service": "auth", "timestamp": 1680000000},
-    {"severity": "P2", "service": "api", "timestamp": 1680001000},
-    # ...
-]
-index.add_metadata(metadata)
-
-# Filter by metadata
-filters = {"severity": {"eq": "P1"}, "service": {"eq": "auth"}}
-results = index.search(query, k=10, filters=filters)
-
-# Hybrid search: combine vector similarity + metadata score
-results = index.search(query, k=10, hybrid_weight=0.7)
-```
-
-## Benchmarks
-
-Run benchmarks to evaluate performance:
-
-```bash
-cd bench
-python run_bench.py --dataset synthetic --n 10000 --dim 128
-```
-
-This produces `bench_results.json` and visualization PNGs in `bench/output/`.
-
-## Testing
-
-```bash
-pytest tests/
-```
-
-All tests use deterministic seeds for reproducibility.
-
-## Documentation
-
-- [DESIGN.md](docs/DESIGN.md) - Architecture and design decisions
-- [TUNING.md](docs/TUNING.md) - Tuning guide for production workloads
-
-## License
-
-MIT
-
-## References
-
-- Malkov, Y. A., & Yashunin, D. A. (2018). Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs. IEEE transactions on pattern analysis and machine intelligence.
-- Jégou, H., Douze, M., & Schmid, C. (2010). Product quantization for nearest neighbor search. IEEE transactions on pattern analysis and machine intelligence.
+See [design](docs/DESIGN.md), [quick start](docs/QUICKSTART.md) and [tuning](docs/TUNING.md).
 

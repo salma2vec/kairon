@@ -1,242 +1,172 @@
-from typing import Dict, List, Optional, Any, Set, Callable
-import json
+"""JSON metadata, composable predicates, and explicit cost-based hybrid ranking."""
 from collections import defaultdict
+from copy import deepcopy
+import json
+import math
 
 
 class MetadataStore:
-
     def __init__(self):
-        # Primary storage: id -> metadata dict
-        self.metadata: Dict[int, Dict[str, Any]] = {}
-        
-        # Inverted indexes for fast filtering (field -> value -> set of ids)
-        # Only maintained for exact match fields (categorical)
-        self.inverted_index: Dict[str, Dict[Any, Set[int]]] = defaultdict(lambda: defaultdict(set))
-        
-        # Track which fields are indexed (for exact matches)
-        self.indexed_fields: Set[str] = set()
+        self.metadata = {}
+        self.indexed_fields = set()
+        self.inverted_index = defaultdict(lambda: defaultdict(set))
 
-    def add(self, id: int, metadata: Dict[str, Any]) -> None:
-        """
-        Add or update metadata for a vector ID.
+    @staticmethod
+    def _checked(metadata):
+        if not isinstance(metadata, dict) or any(not isinstance(k, str) for k in metadata):
+            raise ValueError("metadata must be a dictionary with string keys")
+        json.dumps(metadata, allow_nan=False)
+        return deepcopy(metadata)
 
-        Args:
-            id: Vector ID
-            metadata: Metadata dict (may contain nested structures)
-        """
-        self.metadata[id] = metadata.copy()
-        
-        # Update inverted index for exact match fields
-        for field, value in metadata.items():
-            if isinstance(value, (str, int, float, bool)) and field in self.indexed_fields:
-                # Remove from old value if updating
-                # Add to new value
+    def add(self, id, metadata):
+        metadata = self._checked(metadata)
+        self.delete(id)
+        self.metadata[id] = metadata
+        for field in self.indexed_fields:
+            value = metadata.get(field)
+            if field in metadata and isinstance(value, (str, int, float, bool, type(None))):
                 self.inverted_index[field][value].add(id)
 
-    def add_batch(self, ids: List[int], metadata_list: List[Dict[str, Any]]) -> None:
-        """Add metadata for multiple IDs efficiently."""
-        for id, metadata in zip(ids, metadata_list):
+    def add_batch(self, ids, metadata_list):
+        ids, metadata_list = list(ids), list(metadata_list)
+        if len(ids) != len(metadata_list):
+            raise ValueError("metadata length mismatch")
+        checked = [self._checked(m) for m in metadata_list]
+        for id, metadata in zip(ids, checked):
             self.add(id, metadata)
 
-    def get(self, id: int) -> Optional[Dict[str, Any]]:
-        """Get metadata for a vector ID."""
-        return self.metadata.get(id)
+    def get(self, id):
+        return deepcopy(self.metadata.get(id))
 
-    def filter_ids(self, filter_expr: Dict[str, Any], candidate_ids: Optional[Set[int]] = None) -> Set[int]:
-        """
-        Filter IDs matching the filter expression.
+    def delete(self, id):
+        previous = self.metadata.pop(id, None)
+        if previous is not None:
+            for field in self.indexed_fields:
+                for matches in self.inverted_index[field].values():
+                    matches.discard(id)
 
-        Args:
-            filter_expr: Filter expression (see FilterEvaluator for format)
-            candidate_ids: Optional set of candidate IDs to filter (if None, check all)
-
-        Returns:
-            Set of IDs matching the filter
-        """
-        evaluator = FilterEvaluator(self.metadata, self.inverted_index)
-        all_ids = set(self.metadata.keys()) if candidate_ids is None else candidate_ids
-        return evaluator.evaluate(filter_expr, all_ids)
-
-    def enable_indexing(self, field: str) -> None:
-        """
-        Enable inverted indexing for a field (for fast exact match queries).
-
-        Note: Only rebuilds index for future adds. Existing entries not re-indexed.
-        For production, call reindex_all() after enabling.
-
-        Args:
-            field: Field name to index
-        """
+    def enable_indexing(self, field):
+        if not isinstance(field, str):
+            raise ValueError("index field must be a string")
         self.indexed_fields.add(field)
-        
-        # Build index for existing data
-        for id, metadata in self.metadata.items():
-            if field in metadata:
-                value = metadata[field]
-                if isinstance(value, (str, int, float, bool)):
-                    self.inverted_index[field][value].add(id)
+        self.reindex_all()
 
-    def reindex_all(self) -> None:
-        """Rebuild all inverted indexes from scratch."""
+    def reindex_all(self):
         self.inverted_index = defaultdict(lambda: defaultdict(set))
         for id, metadata in self.metadata.items():
             for field in self.indexed_fields:
-                if field in metadata:
-                    value = metadata[field]
-                    if isinstance(value, (str, int, float, bool)):
-                        self.inverted_index[field][value].add(id)
+                value = metadata.get(field)
+                if field in metadata and isinstance(value, (str, int, float, bool, type(None))):
+                    self.inverted_index[field][value].add(id)
 
-    def delete(self, id: int) -> None:
-        """Remove metadata for a vector ID."""
-        if id not in self.metadata:
-            return
-        
-        # Remove from inverted indexes
-        metadata = self.metadata[id]
-        for field in self.indexed_fields:
-            if field in metadata:
-                value = metadata[field]
-                if isinstance(value, (str, int, float, bool)) and field in self.inverted_index:
-                    self.inverted_index[field][value].discard(id)
-        
-        del self.metadata[id]
+    def filter_ids(self, filter_expr, candidate_ids=None):
+        ids = set(self.metadata) if candidate_ids is None else set(candidate_ids)
+        return FilterEvaluator(self.metadata, self.inverted_index).evaluate(filter_expr, ids)
 
-    def to_dict(self) -> Dict[str, Any]:
-        """Serialize metadata store to dict (for persistence)."""
-        return {
-            "metadata": self.metadata,
-            "indexed_fields": list(self.indexed_fields),
-        }
+    def to_dict(self):
+        return {"metadata": deepcopy(self.metadata), "indexed_fields": sorted(self.indexed_fields)}
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "MetadataStore":
-        """Deserialize metadata store from dict."""
+    def from_dict(cls, data):
         store = cls()
-        store.metadata = {int(k): v for k, v in data["metadata"].items()}
-        store.indexed_fields = set(data.get("indexed_fields", []))
-        store.reindex_all()
+        for key, metadata in data["metadata"].items():
+            store.add(int(key), metadata)
+        for field in data.get("indexed_fields", []):
+            store.enable_indexing(field)
         return store
 
 
 class FilterEvaluator:
+    OPERATORS = {"eq", "ne", "gt", "gte", "lt", "lte", "prefix", "in"}
 
-    def __init__(self, metadata: Dict[int, Dict[str, Any]], inverted_index: Dict[str, Dict[Any, Set[int]]]):
-        self.metadata = metadata
-        self.inverted_index = inverted_index
+    def __init__(self, metadata, inverted_index):
+        self.metadata, self.inverted_index = metadata, inverted_index
 
-    def evaluate(self, expr: Dict[str, Any], candidate_ids: Set[int]) -> Set[int]:
-        """
-        Evaluate filter expression and return matching IDs.
+    @classmethod
+    def validate(cls, expr):
+        if not isinstance(expr, dict):
+            raise ValueError("filter must be a dictionary")
+        for field, predicate in expr.items():
+            if field in {"and", "or"}:
+                if not isinstance(predicate, list):
+                    raise ValueError("and/or operands must be lists")
+                for child in predicate:
+                    cls.validate(child)
+            elif field == "not":
+                cls.validate(predicate)
+            elif isinstance(predicate, dict):
+                if not predicate or not set(predicate) <= cls.OPERATORS:
+                    raise ValueError("unknown or empty filter predicate")
+                for op, value in predicate.items():
+                    if op in {"gt", "gte", "lt", "lte"} and (type(value) not in (int, float) or not math.isfinite(value)):
+                        raise ValueError("range operands must be finite numbers")
+                    if op == "prefix" and not isinstance(value, str):
+                        raise ValueError("prefix needs a string")
+                    if op == "in" and not isinstance(value, (list, tuple)):
+                        raise ValueError("in needs a list")
 
-        Args:
-            expr: Filter expression
-            candidate_ids: Set of candidate IDs to evaluate
-
-        Returns:
-            Set of IDs matching the expression
-        """
-        if not expr:
-            return candidate_ids
-
-        # Boolean operators
-        if "and" in expr:
-            result = candidate_ids
-            for sub_expr in expr["and"]:
-                result = self.evaluate(sub_expr, result)
-                if not result:  # Early termination
-                    return set()
-            return result
-
-        if "or" in expr:
-            result = set()
-            for sub_expr in expr["or"]:
-                result |= self.evaluate(sub_expr, candidate_ids)
-            return result
-
-        if "not" in expr:
-            matched = self.evaluate(expr["not"], candidate_ids)
-            return candidate_ids - matched
-
-        # Field predicates: {"field": {"op": value}}
-        # Multiple fields at top level are treated as AND
-        result = candidate_ids
-        for field, pred in expr.items():
-            if isinstance(pred, dict):
-                field_result = self._evaluate_field_predicate(field, pred, candidate_ids)
-                result = result & field_result
+    def evaluate(self, expr, candidate_ids):
+        self.validate(expr)
+        candidates = set(candidate_ids)
+        result = set(candidates)
+        for field, predicate in expr.items():
+            if field == "and":
+                matched = set(candidates)
+                for child in predicate:
+                    matched &= self.evaluate(child, candidates)
+            elif field == "or":
+                matched = set()
+                for child in predicate:
+                    matched |= self.evaluate(child, candidates)
+            elif field == "not":
+                matched = candidates - self.evaluate(predicate, candidates)
             else:
-                # Treat as exact match: {"field": value} -> {"field": {"eq": value}}
-                field_result = self._evaluate_field_predicate(field, {"eq": pred}, candidate_ids)
-                result = result & field_result
-        
+                pred = predicate if isinstance(predicate, dict) else {"eq": predicate}
+                matched = self._evaluate_field_predicate(field, pred, candidates)
+            result &= matched
         return result
 
-    def _evaluate_field_predicate(
-        self, field: str, pred: Dict[str, Any], candidate_ids: Set[int]
-    ) -> Set[int]:
-        """Evaluate a single field predicate."""
+    def _evaluate_field_predicate(self, field, predicate, candidates):
         result = set()
-
-        # Optimize exact match using inverted index if available
-        if "eq" in pred and field in self.inverted_index:
-            matching_ids = self.inverted_index[field].get(pred["eq"], set())
-            return candidate_ids & matching_ids
-
-        # Otherwise, scan candidates
-        for id in candidate_ids:
-            if id not in self.metadata:
+        if set(predicate) == {"eq"} and field in self.inverted_index and isinstance(predicate["eq"], (str, int, float, bool, type(None))):
+            return candidates & self.inverted_index[field].get(predicate["eq"], set())
+        for id in candidates:
+            meta = self.metadata.get(id, {})
+            if field not in meta:
                 continue
-
-            metadata = self.metadata[id]
-            if field not in metadata:
-                continue
-
-            value = metadata[field]
-
-            # Evaluate predicate - check all conditions
-            matches = True
-            if "eq" in pred:
-                matches = matches and (value == pred["eq"])
-            if "ne" in pred:
-                matches = matches and (value != pred["ne"])
-            if "gt" in pred and isinstance(value, (int, float)):
-                matches = matches and (value > pred["gt"])
-            if "gte" in pred and isinstance(value, (int, float)):
-                matches = matches and (value >= pred["gte"])
-            if "lt" in pred and isinstance(value, (int, float)):
-                matches = matches and (value < pred["lt"])
-            if "lte" in pred and isinstance(value, (int, float)):
-                matches = matches and (value <= pred["lte"])
-            if "prefix" in pred and isinstance(value, str):
-                matches = matches and value.startswith(pred["prefix"])
-            if "in" in pred:
-                matches = matches and (value in pred["in"])
-            
-            if matches:
+            value = meta[field]
+            matched = True
+            for op, target in predicate.items():
+                if op == "eq":
+                    good = value == target
+                elif op == "ne":
+                    good = value != target
+                elif op == "in":
+                    good = value in target
+                elif op == "prefix":
+                    good = isinstance(value, str) and value.startswith(target)
+                else:
+                    if type(value) not in (int, float):
+                        good = False
+                    else:
+                        good = {"gt": lambda: value > target, "gte": lambda: value >= target,
+                                "lt": lambda: value < target, "lte": lambda: value <= target}[op]()
+                matched = matched and good
+            if matched:
                 result.add(id)
-
         return result
 
 
-def hybrid_score(
-    vector_dist: float,
-    metadata_score: float,
-    vector_weight: float = 0.7,
-    normalize: bool = True,
-) -> float:
-    # Normalize metadata score if needed (assuming it's in 0-1 range or similar)
-    if normalize:
-        # Simple normalization: ensure in [0, 1]
-        metadata_norm = max(0.0, min(1.0, metadata_score))
-    else:
-        metadata_norm = metadata_score
+def hybrid_score(vector_dist, metadata_score, vector_weight=0.7, normalize=True):
+    """Lower is better. Metadata 'score' is a cost, not positive relevance.
 
-    # Normalize vector distance
-    # Simple heuristic: assume distances are in reasonable range [0, 100]
-    # In practice, normalize based on empirical distribution of distances
-    vector_max = 100.0  # Conservative upper bound
-    vector_norm = min(vector_dist / vector_max, 1.0) if vector_max > 0 else vector_dist
-
-    combined = vector_weight * vector_norm + (1.0 - vector_weight) * metadata_norm
-    return combined
-
+    The legacy heuristic clips squared/vector distance at 100 and metadata cost
+    at one. It is intentionally explicit rather than a learned ranking model.
+    """
+    values = (vector_dist, metadata_score, vector_weight)
+    if any(not isinstance(v, (int, float)) or not math.isfinite(v) for v in values):
+        raise ValueError("hybrid costs and weight must be finite numbers")
+    if vector_dist < 0 or not 0 <= vector_weight <= 1:
+        raise ValueError("distance must be nonnegative and weight must be in [0,1]")
+    metadata_norm = max(0.0, min(1.0, metadata_score)) if normalize else metadata_score
+    return vector_weight * min(vector_dist / 100.0, 1.0) + (1.0 - vector_weight) * metadata_norm
