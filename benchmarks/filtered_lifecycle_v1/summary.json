@@ -1,0 +1,363 @@
+{
+  "rows": 576,
+  "exact_oracle_mismatches": 0,
+  "budget_violations": 0,
+  "groups": [
+    {
+      "strategy": "exact",
+      "budget": 16,
+      "queries": 48,
+      "mean_recall": 0.5375,
+      "minimum_recall": 0.0,
+      "exact_reports": 24,
+      "mean_distances": 11.875
+    },
+    {
+      "strategy": "exact",
+      "budget": 64,
+      "queries": 48,
+      "mean_recall": 0.8125,
+      "minimum_recall": 0.0,
+      "exact_reports": 24,
+      "mean_distances": 35.875
+    },
+    {
+      "strategy": "exact",
+      "budget": 170,
+      "queries": 48,
+      "mean_recall": 1.0,
+      "minimum_recall": 1.0,
+      "exact_reports": 48,
+      "mean_distances": 60.5
+    },
+    {
+      "strategy": "graph",
+      "budget": 16,
+      "queries": 48,
+      "mean_recall": 0.23749999999999996,
+      "minimum_recall": 0.0,
+      "exact_reports": 6,
+      "mean_distances": 14.0
+    },
+    {
+      "strategy": "graph",
+      "budget": 64,
+      "queries": 48,
+      "mean_recall": 0.7708333333333334,
+      "minimum_recall": 0.0,
+      "exact_reports": 9,
+      "mean_distances": 53.75
+    },
+    {
+      "strategy": "graph",
+      "budget": 170,
+      "queries": 48,
+      "mean_recall": 1.0,
+      "minimum_recall": 1.0,
+      "exact_reports": 48,
+      "mean_distances": 118.625
+    },
+    {
+      "strategy": "two_hop",
+      "budget": 16,
+      "queries": 48,
+      "mean_recall": 0.3125,
+      "minimum_recall": 0.0,
+      "exact_reports": 8,
+      "mean_distances": 13.979166666666666
+    },
+    {
+      "strategy": "two_hop",
+      "budget": 64,
+      "queries": 48,
+      "mean_recall": 0.7791666666666668,
+      "minimum_recall": 0.0,
+      "exact_reports": 9,
+      "mean_distances": 53.958333333333336
+    },
+    {
+      "strategy": "two_hop",
+      "budget": 170,
+      "queries": 48,
+      "mean_recall": 1.0,
+      "minimum_recall": 1.0,
+      "exact_reports": 48,
+      "mean_distances": 119.375
+    },
+    {
+      "strategy": "ivf",
+      "budget": 16,
+      "queries": 48,
+      "mean_recall": 0.6291666666666668,
+      "minimum_recall": 0.0,
+      "exact_reports": 12,
+      "mean_distances": 12.25
+    },
+    {
+      "strategy": "ivf",
+      "budget": 64,
+      "queries": 48,
+      "mean_recall": 0.9458333333333333,
+      "minimum_recall": 0.6,
+      "exact_reports": 25,
+      "mean_distances": 37.0625
+    },
+    {
+      "strategy": "ivf",
+      "budget": 170,
+      "queries": 48,
+      "mean_recall": 1.0,
+      "minimum_recall": 1.0,
+      "exact_reports": 48,
+      "mean_distances": 59.5625
+    }
+  ],
+  "policy": {
+    "format": "kairon-empirical-policy",
+    "version": 1,
+    "fingerprint": "42f7d32439114619635779532e73b283de69948bae33271c9e6038473e191857",
+    "strategy": "graph",
+    "max_distances": 64,
+    "target_recall": 0.9,
+    "calibration_ids": [
+      "cal-0",
+      "cal-1",
+      "cal-2",
+      "cal-3",
+      "cal-4",
+      "cal-5",
+      "cal-6",
+      "cal-7"
+    ],
+    "calibration_fingerprints": [
+      "591248cdda9bbab0af5fa827b8fa62a41cd8976f1ba1036bf0e8e944dff1b221",
+      "690df91ce2196116467c45b83ce6884492bed25b2d7d059ce1d8bfb11303ec3d",
+      "e831b0a50e0c4088323e87164f8843bec325da556eb9a77abe1dfb3bd03e6809",
+      "b9cf9db072136baf6397abb85e9018113b5004122fd5350a91f9f4ac1dd7fef5",
+      "b135dacb3061f28ddede9d36f400cdd8324e154f6cbfc0a0646a6e98de2c876e",
+      "9487913379e8ff0dfee2ccbced87bdee6b4006fb50ec5f6c33331a2229e19d84",
+      "cac1914ff0b3b3e4ad670f65c6bf21bd3c3cba3a1a6e42310e7ce7ac59adc137",
+      "5bf6dde89612e232412acb319c085b57f0b5d9d577f6f8c679836fedbaec9921"
+    ],
+    "evidence": [
+      {
+        "budget": 16,
+        "rows": [
+          {
+            "id": "cal-0",
+            "recall": 0.0,
+            "work": 16,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-1",
+            "recall": 0.2,
+            "work": 16,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-2",
+            "recall": 0.4,
+            "work": 16,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-3",
+            "recall": 0.2,
+            "work": 16,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-4",
+            "recall": 0.0,
+            "work": 16,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-5",
+            "recall": 0.6,
+            "work": 16,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-6",
+            "recall": 0.0,
+            "work": 16,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-7",
+            "recall": 0.6,
+            "work": 16,
+            "status": "budget_exhausted"
+          }
+        ]
+      },
+      {
+        "budget": 64,
+        "rows": [
+          {
+            "id": "cal-0",
+            "recall": 1.0,
+            "work": 64,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-1",
+            "recall": 1.0,
+            "work": 64,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-2",
+            "recall": 1.0,
+            "work": 64,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-3",
+            "recall": 1.0,
+            "work": 64,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-4",
+            "recall": 1.0,
+            "work": 64,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-5",
+            "recall": 1.0,
+            "work": 64,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-6",
+            "recall": 1.0,
+            "work": 64,
+            "status": "budget_exhausted"
+          },
+          {
+            "id": "cal-7",
+            "recall": 1.0,
+            "work": 64,
+            "status": "budget_exhausted"
+          }
+        ]
+      },
+      {
+        "budget": 160,
+        "rows": [
+          {
+            "id": "cal-0",
+            "recall": 1.0,
+            "work": 142,
+            "status": "exact"
+          },
+          {
+            "id": "cal-1",
+            "recall": 1.0,
+            "work": 142,
+            "status": "exact"
+          },
+          {
+            "id": "cal-2",
+            "recall": 1.0,
+            "work": 142,
+            "status": "exact"
+          },
+          {
+            "id": "cal-3",
+            "recall": 1.0,
+            "work": 142,
+            "status": "exact"
+          },
+          {
+            "id": "cal-4",
+            "recall": 1.0,
+            "work": 142,
+            "status": "exact"
+          },
+          {
+            "id": "cal-5",
+            "recall": 1.0,
+            "work": 142,
+            "status": "exact"
+          },
+          {
+            "id": "cal-6",
+            "recall": 1.0,
+            "work": 142,
+            "status": "exact"
+          },
+          {
+            "id": "cal-7",
+            "recall": 1.0,
+            "work": 142,
+            "status": "exact"
+          }
+        ]
+      }
+    ],
+    "bridge_mode": "two_hop",
+    "scope": "empirical calibration only; no future-query recall guarantee"
+  },
+  "heldout_policy": {
+    "scope": "held-out empirical audit; no distribution-free recall guarantee",
+    "queries": 8,
+    "mean_recall": 0.975,
+    "minimum_recall": 0.8,
+    "target_met_fraction": 0.875,
+    "rows": [
+      {
+        "id": "held-0",
+        "recall": 1.0,
+        "work": 64,
+        "status": "budget_exhausted"
+      },
+      {
+        "id": "held-1",
+        "recall": 1.0,
+        "work": 64,
+        "status": "budget_exhausted"
+      },
+      {
+        "id": "held-2",
+        "recall": 1.0,
+        "work": 64,
+        "status": "budget_exhausted"
+      },
+      {
+        "id": "held-3",
+        "recall": 1.0,
+        "work": 64,
+        "status": "budget_exhausted"
+      },
+      {
+        "id": "held-4",
+        "recall": 1.0,
+        "work": 64,
+        "status": "budget_exhausted"
+      },
+      {
+        "id": "held-5",
+        "recall": 0.8,
+        "work": 64,
+        "status": "budget_exhausted"
+      },
+      {
+        "id": "held-6",
+        "recall": 1.0,
+        "work": 64,
+        "status": "budget_exhausted"
+      },
+      {
+        "id": "held-7",
+        "recall": 1.0,
+        "work": 64,
+        "status": "budget_exhausted"
+      }
+    ]
+  }
+}

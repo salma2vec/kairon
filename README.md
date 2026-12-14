@@ -1,10 +1,19 @@
 # Kairon
 
-Three vector-search indexes in readable Python and NumPy: HNSW, KD-tree, and IVF.
+Vector search whose work and stopping conditions can be inspected: HNSW,
+KD-tree and IVF in Python + NumPy, with external integer IDs and JSON metadata.
 
-Kairon makes their search behavior explicit. HNSW uses seeded random levels, greedy descent, and bounded best-first search. The KD-tree uses median splits and bounding-box pruning. IVF trains coarse centroids with seeded k-means++ and exposes the number of lists searched through `nprobe`.
+The bounded query API counts point and centroid distances separately from graph
+or list expansions. Graph cursors resume without repeating distance work;
+optional two-hop traversal prioritizes matching neighbors while retaining
+nonmatching bridges. IVF uses coarse lists + conservative Euclidean ball bounds.
+Every report says `exact`, `approximate` or `budget_exhausted`. An exact status
+requires exhaustive eligible scoring or a valid pruning condition.
 
-Each index supports external integer IDs, insertion, physical deletion, metadata filters, batch queries, and versioned JSON checkpoints. HNSW deletion and KD-tree updates rebuild their structures; IVF updates its fitted lists. Saving uses atomic replacement, and loading uses a fixed type whitelist.
+Compiled predicates expose selectivity and metadata work. The dispatcher chooses
+an eligible scan, graph traversal or IVF. Empirical budget policies retain their
+calibration queries, reject overlapping audit queries and bind to a fingerprint
+of the vectors, metadata and topology. They do not guarantee future-query recall.
 
 ## Run
 
@@ -12,17 +21,26 @@ Python 3.10+; NumPy is the only runtime dependency.
 
 ```bash
 python -m pip install -e . pytest
-python examples/basic_demo.py
-python bench/run_bench.py --n 200 --dim 6 --n-queries 12
 python -m pytest -q
+python examples/basic_demo.py
+python -m kairon benchmark --output benchmarks/new-run
 ```
 
-The demo exercises the index lifecycle. The seeded benchmark compares all three structures with a brute-force oracle and reports recall, build time, and query latency.
+`build`, `query`, `calibrate` and `audit` accept JSON files. See the
+[bounded-search guide](docs/BOUNDED_SEARCH.md) for API and CLI examples.
 
-## Verified behavior
+## Evidence and scope
 
-[CI passed 41 tests on Python 3.10 and 3.12](https://github.com/salma2vec/kairon/actions/runs/49376353912), plus lifecycle demos, benchmark runs, and wheel builds. Tests cover independent-query oracle comparisons, exact KD-tree and full-probe IVF results, sparse filters, arbitrary IDs, deletion, and checkpoint recovery.
+The [retained panel](benchmarks/filtered_lifecycle_v1/README.md) contains 576
+synthetic query runs across selectivity, query correlation, upsert, deletion and
+reopening. It records no disagreement between an exact report and an independent
+oracle, and no distance-budget violation. At 64 distances, IVF averages 0.946
+recall@5 across its 48 cases; the minimum is 0.6. These are small CPU experiments,
+not production latency claims.
 
-L2 distances are squared Euclidean; cosine uses `1 - similarity`. Filtered and hybrid queries deliberately scan eligible vectors exactly. All vectors and index structures reside in RAM; HNSW and partial-probe IVF trade recall for search work.
+Indexes reside in RAM. Atomic upserts stage a complete copy; HNSW deletion and
+KD-tree updates rebuild structures. Checkpoints use versioned JSON + content
+fingerprints. Legacy `search` keeps its exact filtered behavior.
 
-[Design](docs/DESIGN.md) / [API quick start](docs/QUICKSTART.md) / [Tuning](docs/TUNING.md) / [MIT license](LICENSE).
+[Research sources](docs/RESEARCH.md) / [Design](docs/DESIGN.md) /
+[API quick start](docs/QUICKSTART.md) / [MIT license](LICENSE).

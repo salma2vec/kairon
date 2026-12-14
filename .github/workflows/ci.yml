@@ -23,5 +23,7 @@ jobs:
       - run: python -m pytest -q
       - run: python examples/basic_demo.py
       - run: python bench/run_bench.py --n 200 --dim 6 --n-queries 12
+      - run: python -m kairon benchmark --output benchmark-ci --size 100
       - run: python -m pip wheel . --no-deps -w dist
+
 

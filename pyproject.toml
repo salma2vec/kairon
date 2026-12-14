@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kairon"
-version = "0.2.0"
+version = "0.3.0"
 description = "In-process HNSW, KD-tree and IVF vector search reference toolkit"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -35,6 +35,9 @@ dev = [
     "mypy>=1.0.0",
     "matplotlib>=3.7.0",
 ]
+
+[project.scripts]
+kairon = "kairon.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/salma2vec/kairon"
