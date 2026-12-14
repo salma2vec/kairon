@@ -18,10 +18,14 @@ class GraphCursor:
     recall guarantee. Increasing cumulative budgets resumes pending work without
     repeating distances. Mutations through the public API invalidate a cursor.
     """
-    def __init__(self, index, query, k=10, *, filters=None, entry_points=None):
+    def __init__(self, index, query, k=10, *, filters=None, entry_points=None, bridge_mode="score"):
         from .hnsw import HNSWIndex
         if not isinstance(index, HNSWIndex):
             raise ValueError("GraphCursor requires HNSWIndex")
+        if bridge_mode not in {"score", "two_hop"}:
+            raise ValueError("bridge_mode must be score or two_hop")
+        self.bridge_mode = bridge_mode
+        self.bridge_expansions = 0
         self.index = index
         self.query, self.k = index._query(query, k)
         self.eligible = frozenset(eligible_ids(index, filters))
@@ -68,7 +72,19 @@ class GraphCursor:
         while self.frontier:
             _, node = heapq.heappop(self.frontier)
             yield ("expand", node)
-            for neighbor in sorted(self.index.layers[0].get(node, ())):
+            neighbors = set(self.index.layers[0].get(node, ()))
+            if self.bridge_mode == "two_hop":
+                # Probe topology through nonmatching neighbors before spending
+                # distances on them. They remain candidates, so connectivity
+                # is never removed by the predicate.
+                for bridge in sorted(neighbors - self.eligible - self.seen):
+                    yield ("expand", bridge)
+                    self.bridge_expansions += 1
+                    neighbors.update(self.index.layers[0].get(bridge, ()))
+                ordered = sorted(neighbors, key=lambda i: (i not in self.eligible, i))
+            else:
+                ordered = sorted(neighbors)
+            for neighbor in ordered:
                 if neighbor in self.seen:
                     continue
                 value = yield ("score", neighbor)
@@ -115,5 +131,10 @@ class GraphCursor:
             status = "approximate" if self.finished else "budget_exhausted"
         stats = self.meter.stats(self.eligible, "graph", reason)
         stats.update({"frontier_size": len(self.frontier), "scored_eligible": len(self.eligible & self.meter.cache.keys()),
-                      "resumable": not self.finished, "metadata_revision": self.revision[1]})
+                      "resumable": not self.finished, "metadata_revision": self.revision[1],
+                      "bridge_mode": self.bridge_mode, "bridge_expansions": self.bridge_expansions,
+                      "observed_valid_ratio": (len(self.eligible & self.meter.cache.keys()) / len(self.meter.cache)
+                                               if self.meter.cache else None),
+                      "prospective_valid_ratio": (sum(i in self.eligible for _, i in self.frontier) / len(self.frontier)
+                                                  if self.frontier else None)})
         return SearchReport(ranked(self.meter, self.eligible, self.k), status, stats)
