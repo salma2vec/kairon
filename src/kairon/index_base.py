@@ -137,6 +137,10 @@ class Index(ABC):
         from .query import search_exact
         return search_exact(self, query, k, filters=filters, budget=budget)
 
+    def compile_filter(self, expression):
+        from .metadata import compile_filter
+        return compile_filter(self, expression)
+
     def batch_search(self, queries, k=10, **params):
         return [self.search(query, k=k, **params) for query in matrix(queries, self.d)]
 

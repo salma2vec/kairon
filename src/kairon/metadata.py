@@ -3,6 +3,71 @@ from collections import defaultdict
 from copy import deepcopy
 import json
 import math
+import hashlib
+from dataclasses import dataclass
+
+
+def _scalar_key(value):
+    # JSON booleans are not numeric labels; Python's True == 1 must not merge postings.
+    if value is None:
+        return ("null", None)
+    if isinstance(value, bool):
+        return ("boolean", value)
+    if isinstance(value, (int, float)):
+        return ("number", value)
+    if isinstance(value, str):
+        return ("string", value)
+    return None
+
+
+def _equal(first, second):
+    a, b = _scalar_key(first), _scalar_key(second)
+    if a is not None or b is not None:
+        return a == b
+    if isinstance(first, (list, tuple)) and isinstance(second, (list, tuple)):
+        return len(first) == len(second) and all(_equal(a, b) for a, b in zip(first, second))
+    if isinstance(first, dict) and isinstance(second, dict):
+        return first.keys() == second.keys() and all(_equal(first[k], second[k]) for k in first)
+    return False
+
+
+class StaleFilterError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class FilterPlan:
+    expression_json: str
+    ids: frozenset
+    owner: int
+    index_revision: int
+    metadata_revision: int
+    indexed_lookups: int
+    metadata_rows_tested: int
+
+    @property
+    def expression(self):
+        return json.loads(self.expression_json)
+
+    def check(self, index):
+        if (id(index) != self.owner or index.revision != self.index_revision
+                or index.metadata_store.revision != self.metadata_revision):
+            raise StaleFilterError("compiled filter belongs to a different or changed index")
+        return self.ids
+
+    def to_dict(self):
+        return {"expression": self.expression,
+                "expression_sha256": hashlib.sha256(self.expression_json.encode()).hexdigest(),
+                "eligible": len(self.ids), "index_revision": self.index_revision,
+                "metadata_revision": self.metadata_revision, "indexed_lookups": self.indexed_lookups,
+                "metadata_rows_tested": self.metadata_rows_tested}
+
+
+def compile_filter(index, expression):
+    canonical = json.dumps(expression, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    ids, stats = index.metadata_store.filter_ids_with_stats(json.loads(canonical), set(index.vectors))
+    return FilterPlan(canonical, frozenset(ids), id(index), index.revision,
+                      index.metadata_store.revision, **stats)
 
 
 class MetadataStore:
@@ -10,22 +75,24 @@ class MetadataStore:
         self.metadata = {}
         self.indexed_fields = set()
         self.inverted_index = defaultdict(lambda: defaultdict(set))
+        self.revision = 0
 
     @staticmethod
     def _checked(metadata):
         if not isinstance(metadata, dict) or any(not isinstance(k, str) for k in metadata):
             raise ValueError("metadata must be a dictionary with string keys")
-        json.dumps(metadata, allow_nan=False)
-        return deepcopy(metadata)
+        return json.loads(json.dumps(metadata, allow_nan=False))
 
     def add(self, id, metadata):
         metadata = self._checked(metadata)
         self.delete(id)
         self.metadata[id] = metadata
+        self.revision += 1
         for field in self.indexed_fields:
             value = metadata.get(field)
-            if field in metadata and isinstance(value, (str, int, float, bool, type(None))):
-                self.inverted_index[field][value].add(id)
+            key = _scalar_key(value)
+            if field in metadata and key is not None:
+                self.inverted_index[field][key].add(id)
 
     def add_batch(self, ids, metadata_list):
         ids, metadata_list = list(ids), list(metadata_list)
@@ -41,6 +108,7 @@ class MetadataStore:
     def delete(self, id):
         previous = self.metadata.pop(id, None)
         if previous is not None:
+            self.revision += 1
             for field in self.indexed_fields:
                 for matches in self.inverted_index[field].values():
                     matches.discard(id)
@@ -50,18 +118,25 @@ class MetadataStore:
             raise ValueError("index field must be a string")
         self.indexed_fields.add(field)
         self.reindex_all()
+        self.revision += 1
 
     def reindex_all(self):
         self.inverted_index = defaultdict(lambda: defaultdict(set))
         for id, metadata in self.metadata.items():
             for field in self.indexed_fields:
                 value = metadata.get(field)
-                if field in metadata and isinstance(value, (str, int, float, bool, type(None))):
-                    self.inverted_index[field][value].add(id)
+                key = _scalar_key(value)
+                if field in metadata and key is not None:
+                    self.inverted_index[field][key].add(id)
 
     def filter_ids(self, filter_expr, candidate_ids=None):
+        return self.filter_ids_with_stats(filter_expr, candidate_ids)[0]
+
+    def filter_ids_with_stats(self, filter_expr, candidate_ids=None):
         ids = set(self.metadata) if candidate_ids is None else set(candidate_ids)
-        return FilterEvaluator(self.metadata, self.inverted_index).evaluate(filter_expr, ids)
+        evaluator = FilterEvaluator(self.metadata, self.inverted_index)
+        matched = evaluator.evaluate(filter_expr, ids)
+        return matched, dict(evaluator.statistics)
 
     def to_dict(self):
         return {"metadata": deepcopy(self.metadata), "indexed_fields": sorted(self.indexed_fields)}
@@ -81,9 +156,12 @@ class FilterEvaluator:
 
     def __init__(self, metadata, inverted_index):
         self.metadata, self.inverted_index = metadata, inverted_index
+        self.statistics = {"indexed_lookups": 0, "metadata_rows_tested": 0}
 
     @classmethod
-    def validate(cls, expr):
+    def validate(cls, expr, depth=0):
+        if depth > 32:
+            raise ValueError("filter expression exceeds 32 nested levels")
         if not isinstance(expr, dict):
             raise ValueError("filter must be a dictionary")
         for field, predicate in expr.items():
@@ -91,9 +169,9 @@ class FilterEvaluator:
                 if not isinstance(predicate, list):
                     raise ValueError("and/or operands must be lists")
                 for child in predicate:
-                    cls.validate(child)
+                    cls.validate(child, depth + 1)
             elif field == "not":
-                cls.validate(predicate)
+                cls.validate(predicate, depth + 1)
             elif isinstance(predicate, dict):
                 if not predicate or not set(predicate) <= cls.OPERATORS:
                     raise ValueError("unknown or empty filter predicate")
@@ -128,9 +206,11 @@ class FilterEvaluator:
 
     def _evaluate_field_predicate(self, field, predicate, candidates):
         result = set()
-        if set(predicate) == {"eq"} and field in self.inverted_index and isinstance(predicate["eq"], (str, int, float, bool, type(None))):
-            return candidates & self.inverted_index[field].get(predicate["eq"], set())
+        if set(predicate) == {"eq"} and field in self.inverted_index and _scalar_key(predicate["eq"]) is not None:
+            self.statistics["indexed_lookups"] += 1
+            return candidates & self.inverted_index[field].get(_scalar_key(predicate["eq"]), set())
         for id in candidates:
+            self.statistics["metadata_rows_tested"] += 1
             meta = self.metadata.get(id, {})
             if field not in meta:
                 continue
@@ -138,11 +218,11 @@ class FilterEvaluator:
             matched = True
             for op, target in predicate.items():
                 if op == "eq":
-                    good = value == target
+                    good = _equal(value, target)
                 elif op == "ne":
-                    good = value != target
+                    good = not _equal(value, target)
                 elif op == "in":
-                    good = value in target
+                    good = any(_equal(value, item) for item in target)
                 elif op == "prefix":
                     good = isinstance(value, str) and value.startswith(target)
                 else:

@@ -6,6 +6,7 @@ from numbers import Integral
 import math
 
 from .index_base import distance_values
+from .metadata import FilterPlan
 
 
 @dataclass(frozen=True)
@@ -84,6 +85,8 @@ class WorkMeter:
 
 
 def eligible_ids(index, filters):
+    if isinstance(filters, FilterPlan):
+        return filters.check(index)
     values = set(index.vectors)
     return values if filters is None else index.metadata_store.filter_ids(filters, values)
 
