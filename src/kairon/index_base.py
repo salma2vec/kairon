@@ -133,6 +133,39 @@ class Index(ABC):
             self._revision += 1
         return removed
 
+    def upsert(self, points, ids, metadata=None):
+        """Atomically replace/add a batch; omitted metadata preserves old values.
+
+        A staged copy is rebuilt before the live object is replaced. This is a
+        reference implementation with O(index size) staging memory, not a
+        concurrent transaction or an incremental graph repair algorithm.
+        """
+        from copy import deepcopy
+        points = matrix(points, self.d)
+        ids = list(ids)
+        if len(points) != len(ids) or any(isinstance(i, bool) or not isinstance(i, Integral) for i in ids):
+            raise ValueError("upsert needs one integer ID per vector")
+        ids = [int(i) for i in ids]
+        if len(set(ids)) != len(ids):
+            raise ValueError("upsert IDs must be unique")
+        if metadata is not None:
+            metadata = list(metadata)
+            if len(metadata) != len(ids):
+                raise ValueError("upsert metadata length mismatch")
+            metadata = [self.metadata_store._checked(value) for value in metadata]
+        if not ids:
+            return []
+        staged = deepcopy(self)
+        preserved = [self.metadata_store.get(i) or {} for i in ids]
+        staged.delete([i for i in ids if i in staged.vectors])
+        staged.add(points, ids)
+        staged.add_metadata(preserved if metadata is None else metadata, ids)
+        staged._revision = self.revision + 1
+        staged.metadata_store.revision = self.metadata_store.revision + 1
+        self.__dict__.clear()
+        self.__dict__.update(staged.__dict__)
+        return ids
+
     def search_exact(self, query, k=10, *, filters=None, budget=None):
         from .query import search_exact
         return search_exact(self, query, k, filters=filters, budget=budget)

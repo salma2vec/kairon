@@ -8,11 +8,14 @@ from .metadata import MetadataStore
 
 
 def save_index(index, path):
-    data = {"format": "kairon-json", "version": 1, "type": type(index).__name__,
+    data = {"format": "kairon-json", "version": 2, "type": type(index).__name__,
             "parameters": index._parameters(), "next_id": index._next_id,
             "ids": list(index.vectors),
             "vectors": [vector.tolist() for vector in index.vectors.values()],
             "metadata": index.metadata_store.to_dict(), "structure": index._dump_structure()}
+    from .calibration import index_fingerprint
+    data.update(revision=index.revision, metadata_revision=index.metadata_store.revision,
+                fingerprint=index_fingerprint(index))
     payload = json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -34,9 +37,18 @@ def load_index(path, index_type=None):
     from .ivf import IVFIndex
     classes = {c.__name__: c for c in (HNSWIndex, KDIndex, IVFIndex)}
     aliases = {"hnsw": "HNSWIndex", "kd": "KDIndex", "ivf": "IVFIndex"}
+    if Path(path).stat().st_size > 32 * 1024 * 1024:
+        raise ValueError("checkpoint exceeds 32 MiB input limit")
+    def unique(pairs):
+        value = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError("duplicate JSON key in checkpoint")
+            value[key] = item
+        return value
     with open(path, encoding="utf-8") as stream:
-        data = json.load(stream)
-    if not isinstance(data, dict) or data.get("format") != "kairon-json" or data.get("version") != 1 or data.get("type") not in classes:
+        data = json.load(stream, object_pairs_hook=unique)
+    if not isinstance(data, dict) or data.get("format") != "kairon-json" or data.get("version") not in (1, 2) or data.get("type") not in classes:
         raise ValueError("unsupported Kairon checkpoint format, version or type")
     if index_type and aliases.get(index_type, index_type) != data["type"]:
         raise ValueError("checkpoint index type mismatch")
@@ -56,6 +68,19 @@ def load_index(path, index_type=None):
     if not set(obj.metadata_store.metadata) <= set(obj.vectors):
         raise ValueError("metadata references unknown vector IDs")
     obj._restore_structure(data["structure"])
+    if data["version"] == 2:
+        expected = {"format", "version", "type", "parameters", "next_id", "ids", "vectors",
+                    "metadata", "structure", "revision", "metadata_revision", "fingerprint"}
+        if set(data) != expected:
+            raise ValueError("unknown or missing checkpoint fields")
+        for field in ("revision", "metadata_revision"):
+            if type(data[field]) is not int or data[field] < 0:
+                raise ValueError("invalid checkpoint revision")
+        obj._revision = data["revision"]
+        obj.metadata_store.revision = data["metadata_revision"]
+        from .calibration import index_fingerprint
+        if data["fingerprint"] != index_fingerprint(obj):
+            raise ValueError("checkpoint content fingerprint mismatch")
     return obj
 
 
