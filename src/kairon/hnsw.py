@@ -136,6 +136,13 @@ class HNSWIndex(Index):
         candidates = self._search_layer(query, [entry], max(k, int(ef_search)), 0)
         return [(node, distance) for distance, node in candidates[:k]]
 
+    def begin_search(self, query, k=10, *, filters=None, entry_points=None):
+        from .graph_search import GraphCursor
+        return GraphCursor(self, query, k, filters=filters, entry_points=entry_points)
+
+    def search_budgeted(self, query, k=10, *, filters=None, budget=None, entry_points=None):
+        return self.begin_search(query, k, filters=filters, entry_points=entry_points).advance(budget)
+
     def _rebuild_structure(self):
         self.entry_point, self.max_level = None, -1
         self.node_levels, self.layers = {}, []
